@@ -116,8 +116,10 @@ const computeScores = (tags: Tag[]) => {
 // 公開ページのURL（Xで共有するリンク）。空のときは開いているページのURLを使う
 const SITE_URL = 'https://youxiangt651-tech.github.io/bunko-shiori/';
 const weekFromLocation = () => {
+  // 週の指定は3通り：/w/2026-12-07/（シェア用ページ）、?week=2026-12-07、#week-2026-12-07（古いリンク）
+  const path = window.location.pathname.match(/\/w\/(\d{4}-\d{2}-\d{2})\/?$/);
   const hash = window.location.hash.match(/^#week-(\d{4}-\d{2}-\d{2})$/);
-  return hash?.[1] ?? new URLSearchParams(window.location.search).get('week');
+  return path?.[1] ?? hash?.[1] ?? new URLSearchParams(window.location.search).get('week');
 };
 const number = new Intl.NumberFormat('ja-JP');
 const pct = (value: number) => `${(value * 100).toFixed(1)}%`;
@@ -129,6 +131,7 @@ const changeClass = (value: number | null) => (value === null ? 'change-none' : 
 function App() {
   const [weeks, setWeeks] = useState<Week[]>([]);
   const [selected, setSelected] = useState('');
+  const [missingWeek, setMissingWeek] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [sortKey, setSortKey] = useState<SortKey>('score');
   const [sortDir, setSortDir] = useState<'desc' | 'asc'>('desc');
@@ -150,8 +153,14 @@ function App() {
         const ordered = data.map((w) => ({ ...w, tags: w.tags.map(enrich) })).sort((a, b) => b.date.localeCompare(a.date));
         setWeeks(ordered);
         const fromUrl = weekFromLocation();
-        const initial = ordered.find((week) => week.date === fromUrl) ?? ordered[0];
+        const match = ordered.find((week) => week.date === fromUrl);
+        const initial = match ?? ordered[0];
         if (initial) setSelected(initial.date);
+        // 存在しない週を指定されたら、黙って最新週にせず知らせて、URLも表示中の週に直す
+        if (fromUrl && !match && initial) {
+          setMissingWeek(fromUrl);
+          try { window.history.replaceState(null, '', `./?week=${initial.date}`); } catch { /* 表示には影響なし */ }
+        }
       })
       .catch(() => setWeeks([]))
       .finally(() => setLoading(false));
@@ -216,7 +225,8 @@ function App() {
   const selectWeek = (date: string) => {
     setSelected(date);
     setVisibleCount(50);
-    try { window.history.replaceState(null, '', `#week-${date}`); } catch { /* 表示には影響なし */ }
+    setMissingWeek(null);
+    try { window.history.replaceState(null, '', `./?week=${date}`); } catch { /* 表示には影響なし */ }
   };
 
   useEffect(() => {
@@ -234,7 +244,8 @@ function App() {
     };
     const base = SITE_URL || window.location.href.split('#')[0];
     // 週ごとにURLが変わるので、Xが新しいカード画像を読み直す
-    const url = `${base.split('?')[0]}?week=${week.date}`;
+    // 週ごとの専用ページ（カード画像とタイトルがその週のもの）を共有する
+    const url = `${base.split('?')[0].replace(/w\/\d{4}-\d{2}-\d{2}\/?$/, '')}w/${week.date}/`;
     const build = (title: string, items: { tag: string; value: string }[]) => {
       if (items.length === 0) return '';
       const top = items.slice(0, 3);
@@ -344,6 +355,9 @@ function App() {
       </header>
 
       <main id="top" className="wrap">
+        {missingWeek && (
+          <p className="week-notice" role="status">{missingWeek} のデータはありません。いちばん新しい {week.dateLabel} の集計を表示しています。<button type="button" onClick={() => setMissingWeek(null)}>閉じる</button></p>
+        )}
         <section className="intro">
           <p className="intro-date">{week.dateLabel} 集計<span>第{issueNumber}号</span></p>
           <h1>今週、勢いのある<br className="br-mobile" />タグはどれ？</h1>
@@ -477,7 +491,7 @@ function App() {
             <span className="lg-bar" aria-hidden="true" />
             <span className="lg-text"><b className="lg-low">青</b>：その週の全タグの真ん中（中央値）より小さい　<b className="lg-high">赤</b>：大きい　色が濃いほど差が大きい</span>
           </div>
-          <p className="result-count">{query ? `「${query}」を含むタグ：` : ''}{number.format(filteredTags.length)}件（{sortLabels[sortKey]}の{dirLabel}）</p>
+          <p className="result-count">{query ? `「${query}」を含むタグ：` : ''}{number.format(filteredTags.length)}件（{sortLabels[sortKey]}の{dirLabel}）{!showSmall && !query && rows.length > filteredTags.length ? `　※作品数${MIN_WORKS_DEFAULT}未満の${number.format(rows.length - filteredTags.length)}タグは非表示` : ''}</p>
           <div className="table-wrap">
             <table className="tags">
               <thead>
