@@ -40,7 +40,7 @@ const PICK_MIN_WORKS = 300;
 
 type MetricKey = 'score' | 'change' | 'top100Per1000' | 'topReachRate' | 'totalWorks' | 'weeklyRanked' | 'rankingRate' | 'newWeeklyRanked' | 'newGenreTop100' | 'newTopReachRate';
 const METRICS: { key: MetricKey; label: string; group: string; desc: string }[] = [
-  { key: 'score', label: 'タグ偏差値', group: '総合', desc: `このサイトの総合点です。テストの偏差値と同じで、50が全タグの平均、60なら上位およそ16%、70を超えれば上位2%ほどのトップクラス。「作品数のわりにランキング上位へ入った割合」と「新作が上位に入った割合」を半分ずつ合わせています。作品数の少ないタグは数字が大きく振れやすいため、${PRIOR_WORKS}作ぶんの平均的な作品を足してならしています。` },
+  { key: 'score', label: 'タグ偏差値', group: '総合', desc: `このサイトの総合点です。テストの偏差値と同じで、50が全タグの平均。数字が大きいほど上位です。「作品数のわりにランキング上位へ入った割合」と「新作が上位に入った割合」を半分ずつ合わせています。作品数の少ないタグは数字が大きく振れやすいため、${PRIOR_WORKS}作ぶんの平均的な作品を足してならしています。` },
   { key: 'change', label: '前週比', group: '総合', desc: 'タグ偏差値の、前の週との差です。プラスなら先週より勢いが増しています。' },
   { key: 'top100Per1000', label: '上位入り / 1,000作品', group: '上位に入る力', desc: 'そのタグの作品1,000作あたり、ジャンル別の週間ランキング100位以内に何作入ったか。ならす前の素の数字です。' },
   { key: 'topReachRate', label: '上位到達率', group: '上位に入る力', desc: '今週ランクインした作品のうち、ジャンル別100位以内まで届いた割合です。' },
@@ -226,6 +226,11 @@ function App() {
   const sortLabels = Object.fromEntries(METRICS.map((m) => [m.key, m.label])) as Record<SortKey, string>;
   const currentMetric = METRICS.find((m) => m.key === sortKey) ?? METRICS[0];
   const chooseSort = (key: SortKey) => { setSortKey(key); setVisibleCount(50); };
+  // 実際の分布から「60以上・70以上が全体の何%か」を毎週計算して添える（正規分布を仮定しない）
+  const allScores = rows.map((item) => item.score);
+  const shareAbove = (line: number) => (allScores.length ? (allScores.filter((v) => v >= line).length / allScores.length) * 100 : 0);
+  const scoreSpread = `今週は60以上が全タグの${shareAbove(60).toFixed(0)}%、70以上が${shareAbove(70).toFixed(1)}%（${allScores.filter((v) => v >= 70).length}タグ）でした。`;
+  const descOf = (key: SortKey) => { const m = METRICS.find((x) => x.key === key) ?? METRICS[0]; return key === 'score' ? `${m.desc}${scoreSpread}` : m.desc; };
   const dirLabel = sortDir === 'desc' ? '大きい順' : '小さい順';
   const DirIcon = sortDir === 'desc' ? ArrowDown : ArrowUp;
   // 表の見出し：別の項目なら大きい順で切り替え、同じ項目をもう一度押すと向きを反転
@@ -396,7 +401,7 @@ function App() {
                 );
               })}
             </div>
-            <div className="picker-now"><strong>いまの並び：{currentMetric.label}の{dirLabel}</strong><p>{currentMetric.desc}</p></div>
+            <div className="picker-now"><strong>いまの並び：{currentMetric.label}の{dirLabel}</strong><p>{descOf(currentMetric.key)}</p></div>
           </div>
           <label className="toggle">
             <input type="checkbox" checked={showSmall} onChange={(event) => { setShowSmall(event.target.checked); setVisibleCount(50); }} />
@@ -455,7 +460,7 @@ function App() {
           <div className="block-head"><h2 id="guide-title">数字の見かた</h2><p>順位そのものではなく、タグの規模に対してどれだけ上位に入ったかを見ています</p></div>
           <div className="key-metric">
             <strong>いちばん大事な数字：タグ偏差値</strong>
-            <p>{METRICS[0].desc}</p>
+            <p>{descOf('score')}</p>
           </div>
           {METRIC_GROUPS.map((group) => (
             <div className="defs-group" key={group}>
