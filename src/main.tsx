@@ -166,8 +166,13 @@ function App() {
 
   const shareUrl = useMemo(() => {
     if (!week) return '';
-    const picks = leaders.map((item, index) => `${index + 1}. ${item.tag}（${perThousand(item.score)}）`).join('\n');
-    const risingLine = rising[0] ? `\n急上昇：${rising[0].tag}（前週比${signed(rising[0].change ?? 0)}）` : '';
+    // Xのハッシュタグに使えない記号（空白・【】・／など）は取り除く
+    const hashtag = (tag: string) => {
+      const cleaned = tag.replace(/[^\p{L}\p{N}_ー]/gu, '');
+      return cleaned && !/^\d+$/.test(cleaned) ? `#${cleaned}` : tag;
+    };
+    const picks = leaders.map((item, index) => `${index + 1}. ${hashtag(item.tag)} ${perThousand(item.score)}`).join('\n');
+    const risingLine = rising[0] ? `\n急上昇：${hashtag(rising[0].tag)} 前週比${signed(rising[0].change ?? 0)}` : '';
     const text = `カクヨム タグトレンド｜${week.dateLabel}\nタグ偏差値 今週のおすすめ\n${picks}${risingLine}\n#カクヨム`;
     const base = SITE_URL || window.location.href.split('#')[0];
     const url = `${base}#week-${week.date}`;
