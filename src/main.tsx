@@ -171,9 +171,12 @@ function App() {
       const cleaned = tag.replace(/[^\p{L}\p{N}_ー]/gu, '');
       return cleaned && !/^\d+$/.test(cleaned) ? `#${cleaned}` : tag;
     };
-    const picks = leaders.map((item, index) => `${index + 1}. ${hashtag(item.tag)} ${perThousand(item.score)}`).join('\n');
-    const risingLine = rising[0] ? `\n急上昇：${hashtag(rising[0].tag)} 前週比${signed(rising[0].change ?? 0)}` : '';
-    const text = `カクヨム タグトレンド｜${week.dateLabel}\nタグ偏差値 今週のおすすめ\n${picks}${risingLine}\n#カクヨム`;
+    const picks = leaders.map((item, index) => `${index + 1}. ${item.tag}（${perThousand(item.score)}）`).join('\n');
+    const risingLine = rising[0] ? `\n急上昇：${rising[0].tag}（前週比${signed(rising[0].change ?? 0)}）` : '';
+    const tagLine = [...new Set(['#カクヨム', ...leaders.map((item) => hashtag(item.tag)), ...(rising[0] ? [hashtag(rising[0].tag)] : [])])]
+      .filter((t) => t.startsWith('#'))
+      .join(' ');
+    const text = `カクヨム タグトレンド｜${week.dateLabel}\nタグ偏差値 今週のおすすめ\n${picks}${risingLine}\n\n${tagLine}`;
     const base = SITE_URL || window.location.href.split('#')[0];
     const url = `${base}#week-${week.date}`;
     return `https://x.com/intent/post?text=${encodeURIComponent(text)}&url=${encodeURIComponent(url)}`;
