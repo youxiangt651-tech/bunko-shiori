@@ -14,17 +14,32 @@ type Tag = {
   newGenreTop100?: number;
   newTopReachRate?: number;
   topReachRate?: number;
+  expectedTop100?: number;
+  newWorks30d?: number;
+  expectedRatio?: number;
+  newHitRate?: number;
 };
 type Week = {
   date: string;
   dateLabel: string;
-  source: string;
-  definitions: Record<string, string>;
-  recommendationRule: string;
+  source?: string;
   caution: string;
-  recommendations: Tag[];
   tags: Tag[];
 };
+
+// 割合はデータに入っていなくてもここで計算する（入っていても同じ式で上書き）
+const ratio = (a: number, b: number) => (b ? a / b : 0);
+const enrich = (t: Tag): Tag => ({
+  ...t,
+  rankingRate: ratio(t.weeklyRanked, t.totalWorks),
+  top100Per1000: ratio(t.genreTop100, t.totalWorks) * 1000,
+  topReachRate: ratio(t.genreTop100, t.weeklyRanked),
+  ...(typeof t.newWeeklyRanked === 'number' && typeof t.newGenreTop100 === 'number'
+    ? { newTopReachRate: ratio(t.newGenreTop100, t.newWeeklyRanked) } : {}),
+  ...(typeof t.expectedTop100 === 'number' ? { expectedRatio: ratio(t.genreTop100, t.expectedTop100) } : {}),
+  ...(typeof t.newWorks30d === 'number' && typeof t.newGenreTop100 === 'number'
+    ? { newHitRate: ratio(t.newGenreTop100, t.newWorks30d) } : {}),
+});
 
 type Scored = Tag & { score: number };
 type Row = Scored & { change: number | null };
@@ -38,15 +53,18 @@ const MIN_WORKS_DEFAULT = 100;
 const PRIOR_WORKS = 300;
 const PICK_MIN_WORKS = 300;
 
-type MetricKey = 'score' | 'change' | 'top100Per1000' | 'topReachRate' | 'totalWorks' | 'weeklyRanked' | 'rankingRate' | 'newWeeklyRanked' | 'newGenreTop100' | 'newTopReachRate';
+type MetricKey = 'score' | 'change' | 'top100Per1000' | 'expectedRatio' | 'topReachRate' | 'totalWorks' | 'weeklyRanked' | 'rankingRate' | 'newWorks30d' | 'newHitRate' | 'newWeeklyRanked' | 'newGenreTop100' | 'newTopReachRate';
 const METRICS: { key: MetricKey; label: string; group: string; desc: string }[] = [
-  { key: 'score', label: 'タグ偏差値', group: '総合', desc: `このサイトの総合点です。テストの偏差値と同じで、50が全タグの平均。数字が大きいほど上位です。「作品数のわりにランキング上位へ入った割合」と「新作が上位に入った割合」を半分ずつ合わせています。作品数の少ないタグは数字が大きく振れやすいため、${PRIOR_WORKS}作ぶんの平均的な作品を足してならしています。` },
+  { key: 'score', label: 'タグ偏差値', group: '総合', desc: `このサイトの総合点です。テストの偏差値と同じで、50が全タグの平均。数字が大きいほど上位です。「作品数のわりにランキング上位へ入った割合（実力）」と「30日以内の新作のうち上位に入った割合（勢い）」を半分ずつ合わせています。ジャンルによって上位100位への入りやすさが違うため（作品の少ないジャンルほど入りやすい）、その差は補正済みです。作品数の少ないタグは数字が大きく振れやすいため、平均的な作品を少し足してならしています。` },
   { key: 'change', label: '前週比', group: '総合', desc: 'タグ偏差値の、前の週との差です。プラスなら先週より勢いが増しています。' },
   { key: 'top100Per1000', label: '上位入り / 1,000作品', group: '上位に入る力', desc: 'そのタグの作品1,000作あたり、ジャンル別の週間ランキング100位以内に何作入ったか。ならす前の素の数字です。' },
+  { key: 'expectedRatio', label: '上位入りの期待比', group: '上位に入る力', desc: '実際の上位100入り数 ÷ ジャンルの入りやすさから見込まれる数。1.0なら見込みどおり、2.0なら見込みの2倍上位に入っています。' },
   { key: 'topReachRate', label: '上位到達率', group: '上位に入る力', desc: '今週ランクインした作品のうち、ジャンル別100位以内まで届いた割合です。' },
   { key: 'totalWorks', label: '作品数', group: '規模', desc: 'タグページに表示される作品数です。' },
   { key: 'weeklyRanked', label: '今週ランクイン', group: '規模', desc: '週間ランキング（全ジャンル合計 約19,000作品）に入った、そのタグの作品数です。' },
   { key: 'rankingRate', label: 'ランクイン率', group: '規模', desc: '今週ランクイン ÷ 作品数。タグの作品のうち、どれだけがランキングに顔を出したかです。' },
+  { key: 'newWorks30d', label: '新作数', group: '新作', desc: '公開から30日以内の作品のうち、そのタグがついている作品数です（ランクインしていない作品も含みます）。' },
+  { key: 'newHitRate', label: '新作の上位入り率', group: '新作', desc: '新作の上位100入り ÷ 新作数。この30日に書かれた新作のうち、上位100位まで届いた割合です。' },
   { key: 'newWeeklyRanked', label: '新作ランクイン', group: '新作', desc: '公開から30日以内の作品のうち、今週ランクインした作品数です。' },
   { key: 'newGenreTop100', label: '新作の上位100入り', group: '新作', desc: '公開から30日以内の作品のうち、ジャンル別の週間ランキング100位以内に入った作品数です。' },
   { key: 'newTopReachRate', label: '新作の上位到達率', group: '新作', desc: '新作の上位100入り ÷ 新作ランクイン。ランクインした新作のうち、上位まで届いた割合です。' },
@@ -62,19 +80,34 @@ const standardize = (xs: number[]) => {
   const sd = Math.sqrt(xs.reduce((a, b) => a + (b - mean) ** 2, 0) / xs.length) || 1;
   return xs.map((x) => (x - mean) / sd);
 };
+const NEW_PRIOR_WORKS = 30;   // 勢い：新作30作ぶんの平均的な新作を足してならす
+const GENRE_PRIOR_RANKED = 10; // ジャンル補正：ランクイン10作ぶんは全体平均のジャンル構成とみなす
 const computeScores = (tags: Tag[]) => {
   const map = new Map<string, number>();
   if (tags.length === 0) return map;
   const sum = (f: (t: Tag) => number) => tags.reduce((a, t) => a + f(t), 0);
-  const works = sum((t) => t.totalWorks) || 1;
-  const rate = (hits: number, total: number, avg: number) => Math.log((hits + PRIOR_WORKS * avg) / (total + PRIOR_WORKS));
-  const avgTop = sum((t) => t.genreTop100) / works;
-  const strength = standardize(tags.map((t) => rate(t.genreTop100, t.totalWorks, avgTop)));
-  const hasNew = tags.every((t) => typeof t.newGenreTop100 === 'number');
+  const hasGenre = tags.every((t) => typeof t.expectedTop100 === 'number');
+  const hasNewWorks = tags.every((t) => typeof t.newWorks30d === 'number' && typeof t.newGenreTop100 === 'number');
+  // ジャンル補正係数：そのタグのランクイン作品が「上位100に入りやすいジャンル」にどれだけ寄っているか（1が平均）
+  const avgEase = hasGenre ? sum((t) => t.expectedTop100 ?? 0) / (sum((t) => t.weeklyRanked) || 1) : 1;
+  const ease = tags.map((t) => (hasGenre
+    ? (((t.expectedTop100 ?? 0) + GENRE_PRIOR_RANKED * avgEase) / (t.weeklyRanked + GENRE_PRIOR_RANKED)) / avgEase
+    : 1));
+  const logRate = (hits: number, base: number, avg: number, prior: number) => Math.log((hits + prior * avg) / (base + prior));
+  // 実力：ジャンル補正した上位100入り数 ÷ 作品数
+  const adjTop = tags.map((t, i) => t.genreTop100 / ease[i]);
+  const avgTop = adjTop.reduce((a, b) => a + b, 0) / (sum((t) => t.totalWorks) || 1);
+  const strength = standardize(tags.map((t, i) => logRate(adjTop[i], t.totalWorks, avgTop, PRIOR_WORKS)));
   let combined = strength;
-  if (hasNew) {
-    const avgNew = sum((t) => t.newGenreTop100 ?? 0) / works;
-    const momentum = standardize(tags.map((t) => rate(t.newGenreTop100 ?? 0, t.totalWorks, avgNew)));
+  if (hasNewWorks) {
+    // 勢い：ジャンル補正した新作の上位100入り数 ÷ 30日以内の新作数
+    const adjNew = tags.map((t, i) => (t.newGenreTop100 ?? 0) / ease[i]);
+    const avgNew = adjNew.reduce((a, b) => a + b, 0) / (sum((t) => t.newWorks30d ?? 0) || 1);
+    const momentum = standardize(tags.map((t, i) => logRate(adjNew[i], t.newWorks30d ?? 0, avgNew, NEW_PRIOR_WORKS)));
+    combined = strength.map((v, i) => (v + momentum[i]) / 2);
+  } else if (tags.every((t) => typeof t.newGenreTop100 === 'number')) {
+    const avgNew = sum((t) => t.newGenreTop100 ?? 0) / (sum((t) => t.totalWorks) || 1);
+    const momentum = standardize(tags.map((t) => logRate(t.newGenreTop100 ?? 0, t.totalWorks, avgNew, PRIOR_WORKS)));
     combined = strength.map((v, i) => (v + momentum[i]) / 2);
   }
   standardize(combined).forEach((z, i) => map.set(tags[i].tag, 50 + 10 * z));
@@ -111,7 +144,7 @@ function App() {
         return response.json() as Promise<Week[]>;
       })
       .then((data) => {
-        const ordered = [...data].sort((a, b) => b.date.localeCompare(a.date));
+        const ordered = data.map((w) => ({ ...w, tags: w.tags.map(enrich) })).sort((a, b) => b.date.localeCompare(a.date));
         setWeeks(ordered);
         const fromUrl = weekFromLocation();
         const initial = ordered.find((week) => week.date === fromUrl) ?? ordered[0];
@@ -246,6 +279,9 @@ function App() {
     topReachRate: (row) => opt(row.topReachRate, pct),
     newGenreTop100: (row) => opt(row.newGenreTop100, number.format),
     newWeeklyRanked: (row) => opt(row.newWeeklyRanked, number.format),
+    expectedRatio: (row) => (row.expectedRatio === undefined ? '—' : `${row.expectedRatio.toFixed(2)}倍`),
+    newWorks30d: (row) => opt(row.newWorks30d, number.format),
+    newHitRate: (row) => opt(row.newHitRate, pct),
     newTopReachRate: (row) => (row.newWeeklyRanked === 0 ? '—' : opt(row.newTopReachRate, pct)),
     rankingRate: (row) => pct(row.rankingRate),
     weeklyRanked: (row) => number.format(row.weeklyRanked),
@@ -418,10 +454,14 @@ function App() {
                   {sortHeader('score', 'タグ偏差値', 'col-main')}
                   {sortHeader('change', '前週比', 'col-change')}
                   {sortHeader('top100Per1000', '上位入り / 1,000作品')}
+                  {sortHeader('expectedRatio', '期待比')}
+                  {sortHeader('topReachRate', '上位到達率')}
                   {sortHeader('totalWorks', '作品数')}
                   {sortHeader('weeklyRanked', '今週ランクイン')}
                   {sortHeader('rankingRate', 'ランクイン率')}
-                  {sortHeader('topReachRate', '上位到達率')}
+
+                  {sortHeader('newWorks30d', '新作数', 'col-new')}
+                  {sortHeader('newHitRate', '新作の上位入り率', 'col-new')}
                   {sortHeader('newWeeklyRanked', '新作ランクイン', 'col-new')}
                   {sortHeader('newGenreTop100', '新作の上位100入り', 'col-new')}
                   {sortHeader('newTopReachRate', '新作の上位到達率', 'col-new')}
@@ -436,10 +476,13 @@ function App() {
                     <td className="col-main" data-l="タグ偏差値">{perThousand(item.score)}</td>
                     <td className={`col-change ${changeClass(item.change)}`} data-l="前週比">{item.change === null ? (previous ? '新登場' : '—') : signed(item.change)}</td>
                     <td data-l="上位入り / 1,000作品">{perThousand(item.top100Per1000)}</td>
+                    <td data-l="期待比">{formatters.expectedRatio(item)}</td>
+                    <td data-l="上位到達率">{opt(item.topReachRate, pct)}</td>
                     <td data-l="作品数">{number.format(item.totalWorks)}</td>
                     <td data-l="今週ランクイン">{number.format(item.weeklyRanked)}</td>
                     <td data-l="ランクイン率">{pct(item.rankingRate)}</td>
-                    <td data-l="上位到達率">{opt(item.topReachRate, pct)}</td>
+                    <td className="col-new" data-l="新作数">{opt(item.newWorks30d, number.format)}</td>
+                    <td className="col-new" data-l="新作の上位入り率">{opt(item.newHitRate, pct)}</td>
                     <td className="col-new" data-l="新作ランクイン">{opt(item.newWeeklyRanked, number.format)}</td>
                     <td className="col-new" data-l="新作の上位100入り">{opt(item.newGenreTop100, number.format)}</td>
                     <td className="col-new" data-l="新作の上位到達率">{item.newWeeklyRanked === 0 ? '—' : opt(item.newTopReachRate, pct)}</td>
