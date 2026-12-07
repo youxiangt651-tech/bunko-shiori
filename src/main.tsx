@@ -230,7 +230,8 @@ function App() {
       return cleaned && !/^\d+$/.test(cleaned) ? `#${cleaned}` : '';
     };
     const base = SITE_URL || window.location.href.split('#')[0];
-    const url = `${base}#week-${week.date}`;
+    // 週ごとにURLが変わるので、Xが新しいカード画像を読み直す
+    const url = `${base.split('?')[0]}?week=${week.date}`;
     const build = (title: string, items: { tag: string; value: string }[]) => {
       if (items.length === 0) return '';
       const top = items.slice(0, 3);
