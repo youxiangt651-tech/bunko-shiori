@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { ArrowDown, BookOpen, ChevronDown, ExternalLink, Search, Share2, TrendingUp } from 'lucide-react';
+import { ArrowDown, ArrowUp, BookOpen, ChevronDown, ExternalLink, Search, Share2, TrendingUp } from 'lucide-react';
 import './style.css';
 
 type Tag = {
@@ -98,6 +98,8 @@ function App() {
   const [selected, setSelected] = useState('');
   const [query, setQuery] = useState('');
   const [sortKey, setSortKey] = useState<SortKey>('score');
+  const [sortDir, setSortDir] = useState<'desc' | 'asc'>('desc');
+  const [openGroup, setOpenGroup] = useState<string | null>(null);
   const [visibleCount, setVisibleCount] = useState(50);
   const [showSmall, setShowSmall] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -159,12 +161,21 @@ function App() {
 
   const filteredTags = useMemo(() => {
     const normalized = query.trim().toLocaleLowerCase('ja-JP');
-    const value = (item: Row) => (sortKey === 'change' ? item.change ?? -Infinity : item[sortKey] ?? -Infinity);
+    // 値がないもの（前週比が出ないタグなど）は、どちらの向きでも最後に回す
+    const value = (item: Row): number | null => {
+      const v = sortKey === 'change' ? item.change : item[sortKey];
+      return typeof v === 'number' && Number.isFinite(v) ? v : null;
+    };
+    const dir = sortDir === 'desc' ? -1 : 1;
     return rows
       .filter((item) => showSmall || normalized || item.totalWorks >= MIN_WORKS_DEFAULT)
       .filter((item) => !normalized || item.tag.toLocaleLowerCase('ja-JP').includes(normalized))
-      .sort((a, b) => value(b) - value(a) || a.tag.localeCompare(b.tag, 'ja'));
-  }, [rows, query, sortKey, showSmall]);
+      .sort((a, b) => {
+        const va = value(a); const vb = value(b);
+        if (va === null || vb === null) return va === vb ? a.tag.localeCompare(b.tag, 'ja') : va === null ? 1 : -1;
+        return (va - vb) * dir || a.tag.localeCompare(b.tag, 'ja');
+      });
+  }, [rows, query, sortKey, sortDir, showSmall]);
 
   const selectWeek = (date: string) => {
     setSelected(date);
@@ -215,6 +226,14 @@ function App() {
   const sortLabels = Object.fromEntries(METRICS.map((m) => [m.key, m.label])) as Record<SortKey, string>;
   const currentMetric = METRICS.find((m) => m.key === sortKey) ?? METRICS[0];
   const chooseSort = (key: SortKey) => { setSortKey(key); setVisibleCount(50); };
+  const dirLabel = sortDir === 'desc' ? '大きい順' : '小さい順';
+  const DirIcon = sortDir === 'desc' ? ArrowDown : ArrowUp;
+  // 表の見出し：別の項目なら大きい順で切り替え、同じ項目をもう一度押すと向きを反転
+  const headerSort = (key: SortKey) => {
+    if (key === sortKey) setSortDir((d) => (d === 'desc' ? 'asc' : 'desc'));
+    else { setSortKey(key); setSortDir('desc'); }
+    setVisibleCount(50);
+  };
   const formatters: Record<SortKey, (row: Row) => string> = {
     score: (row) => perThousand(row.score),
     top100Per1000: (row) => perThousand(row.top100Per1000),
@@ -228,8 +247,8 @@ function App() {
     totalWorks: (row) => number.format(row.totalWorks),
   };
   const sortHeader = (key: SortKey, label: string, className = '') => (
-    <th className={`${className} ${sortKey === key ? 'is-sorted' : ''}`} aria-sort={sortKey === key ? 'descending' : 'none'}>
-      <button type="button" onClick={() => chooseSort(key)}>{label}{sortKey === key && <ArrowDown size={13} />}</button>
+    <th className={`${className} ${sortKey === key ? 'is-sorted' : ''}`} aria-sort={sortKey === key ? (sortDir === 'desc' ? 'descending' : 'ascending') : 'none'}>
+      <button type="button" onClick={() => headerSort(key)}>{label}{sortKey === key && <DirIcon size={13} />}</button>
     </th>
   );
 
@@ -345,25 +364,45 @@ function App() {
               <input type="search" value={query} onChange={(event) => { setQuery(event.target.value); setVisibleCount(50); }} placeholder="タグ名で検索（例：ダンジョン）" />
             </label>
           </div>
-          <div className="metric-picker" role="group" aria-label="並べる項目">
-            <p className="picker-title">何の大きい順に並べる？</p>
-            {METRIC_GROUPS.map((group) => (
-              <div className="picker-group" key={group}>
-                <span className="picker-group-name">{group}</span>
-                <div className="picker-chips">
-                  {METRICS.filter((m) => m.group === group).map((m) => (
-                    <button type="button" key={m.key} className={`metric-chip ${sortKey === m.key ? 'is-active' : ''}`} aria-pressed={sortKey === m.key} onClick={() => chooseSort(m.key)}>{m.label}</button>
-                  ))}
-                </div>
-              </div>
-            ))}
-            <div className="picker-now"><strong>いまの並び：{currentMetric.label}の大きい順</strong><p>{currentMetric.desc}</p></div>
+          <div className="metric-picker">
+            <p className="picker-title">並べ替え</p>
+            <div className="dir-switch" role="group" aria-label="並べる向き">
+              {(['desc', 'asc'] as const).map((d) => (
+                <button type="button" key={d} className={sortDir === d ? 'is-active' : ''} aria-pressed={sortDir === d} onClick={() => { setSortDir(d); setVisibleCount(50); }}>
+                  {d === 'desc' ? <><ArrowDown size={15} aria-hidden="true" />大きい順</> : <><ArrowUp size={15} aria-hidden="true" />小さい順</>}
+                </button>
+              ))}
+            </div>
+            <div className="accordion">
+              {METRIC_GROUPS.map((group) => {
+                const items = METRICS.filter((m) => m.group === group);
+                const open = openGroup === group;
+                const selected = items.find((m) => m.key === sortKey);
+                return (
+                  <div className={`acc-item ${open ? 'is-open' : ''}`} key={group}>
+                    <button type="button" className="acc-head" aria-expanded={open} onClick={() => setOpenGroup(open ? null : group)}>
+                      <span className="acc-name">{group}</span>
+                      {selected && <span className="acc-selected">{selected.label}</span>}
+                      <ChevronDown size={18} aria-hidden="true" className="acc-icon" />
+                    </button>
+                    {open && (
+                      <div className="picker-chips">
+                        {items.map((m) => (
+                          <button type="button" key={m.key} className={`metric-chip ${sortKey === m.key ? 'is-active' : ''}`} aria-pressed={sortKey === m.key} onClick={() => chooseSort(m.key)}>{m.label}</button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+            <div className="picker-now"><strong>いまの並び：{currentMetric.label}の{dirLabel}</strong><p>{currentMetric.desc}</p></div>
           </div>
           <label className="toggle">
             <input type="checkbox" checked={showSmall} onChange={(event) => { setShowSmall(event.target.checked); setVisibleCount(50); }} />
             <span>作品数{MIN_WORKS_DEFAULT}未満のタグも表示する<small>（作品が少ないと数字が大きく振れやすいため、ふだんは隠しています。検索したときは常に表示）</small></span>
           </label>
-          <p className="result-count">{query ? `「${query}」を含むタグ：` : ''}{number.format(filteredTags.length)}件（{sortLabels[sortKey]}の大きい順）</p>
+          <p className="result-count">{query ? `「${query}」を含むタグ：` : ''}{number.format(filteredTags.length)}件（{sortLabels[sortKey]}の{dirLabel}）</p>
           <div className="table-wrap">
             <table className="tags">
               <thead>
