@@ -28,7 +28,7 @@ type Week = {
 
 type Scored = Tag & { score: number };
 type Row = Scored & { change: number | null };
-type SortKey = 'score' | 'top100Per1000' | 'change' | 'topReachRate' | 'newGenreTop100' | 'newWeeklyRanked' | 'newTopReachRate' | 'rankingRate' | 'weeklyRanked' | 'totalWorks';
+type SortKey = MetricKey;
 const MIN_WORKS_FOR_RISING = 300;
 const MIN_WORKS_DEFAULT = 100;
 
@@ -36,6 +36,22 @@ const MIN_WORKS_DEFAULT = 100;
 // ①上位100入り数 ÷ 作品数（実力）と ②新作の上位100入り数 ÷ 作品数（勢い）を半分ずつ合わせる。
 // 作品数の少ないタグは数字が暴れやすいので、作品数 PRIOR_WORKS 作ぶんの「平均的な作品」を足して落ち着かせる。
 const PRIOR_WORKS = 300;
+const PICK_MIN_WORKS = 300;
+
+type MetricKey = 'score' | 'change' | 'top100Per1000' | 'topReachRate' | 'totalWorks' | 'weeklyRanked' | 'rankingRate' | 'newWeeklyRanked' | 'newGenreTop100' | 'newTopReachRate';
+const METRICS: { key: MetricKey; label: string; group: string; desc: string }[] = [
+  { key: 'score', label: 'タグ偏差値', group: '総合', desc: `このサイトの総合点です。テストの偏差値と同じで、50が全タグの平均、60なら上位およそ16%、70を超えれば上位2%ほどのトップクラス。「作品数のわりにランキング上位へ入った割合」と「新作が上位に入った割合」を半分ずつ合わせています。作品数の少ないタグは数字が大きく振れやすいため、${PRIOR_WORKS}作ぶんの平均的な作品を足してならしています。` },
+  { key: 'change', label: '前週比', group: '総合', desc: 'タグ偏差値の、前の週との差です。プラスなら先週より勢いが増しています。' },
+  { key: 'top100Per1000', label: '上位入り / 1,000作品', group: '上位に入る力', desc: 'そのタグの作品1,000作あたり、ジャンル別の週間ランキング100位以内に何作入ったか。ならす前の素の数字です。' },
+  { key: 'topReachRate', label: '上位到達率', group: '上位に入る力', desc: '今週ランクインした作品のうち、ジャンル別100位以内まで届いた割合です。' },
+  { key: 'totalWorks', label: '作品数', group: '規模', desc: 'タグページに表示される作品数です。' },
+  { key: 'weeklyRanked', label: '今週ランクイン', group: '規模', desc: '週間ランキング（全ジャンル合計 約19,000作品）に入った、そのタグの作品数です。' },
+  { key: 'rankingRate', label: 'ランクイン率', group: '規模', desc: '今週ランクイン ÷ 作品数。タグの作品のうち、どれだけがランキングに顔を出したかです。' },
+  { key: 'newWeeklyRanked', label: '新作ランクイン', group: '新作', desc: '公開から30日以内の作品のうち、今週ランクインした作品数です。' },
+  { key: 'newGenreTop100', label: '新作の上位100入り', group: '新作', desc: '公開から30日以内の作品のうち、ジャンル別の週間ランキング100位以内に入った作品数です。' },
+  { key: 'newTopReachRate', label: '新作の上位到達率', group: '新作', desc: '新作の上位100入り ÷ 新作ランクイン。ランクインした新作のうち、上位まで届いた割合です。' },
+];
+const METRIC_GROUPS = [...new Set(METRICS.map((m) => m.group))];
 // 穴場タグ：作品数が少ないのに上位入りが目立つタグ（偏差値ではならされてしまうものを拾う）
 const NICHE_MIN_WORKS = 30;
 const NICHE_MAX_WORKS = 300;
@@ -109,13 +125,6 @@ function App() {
   const issueNumber = weekIndex >= 0 ? weeks.length - weekIndex : 1;
   const scores = useMemo(() => computeScores(week?.tags ?? []), [week]);
   const prevScores = useMemo(() => computeScores(previous?.tags ?? []), [previous]);
-  const leaders = useMemo<Scored[]>(
-    () => (week?.recommendations ?? [])
-      .map((item) => ({ ...item, score: scores.get(item.tag) ?? 50 }))
-      .sort((a, b) => b.score - a.score)
-      .slice(0, 3),
-    [week, scores],
-  );
 
   // 前週比：タグ偏差値の差。前週にないタグは null
   const rows = useMemo<Row[]>(() => {
@@ -126,6 +135,11 @@ function App() {
       return { ...item, score, change: old === undefined ? null : score - old };
     });
   }, [week, scores, prevScores]);
+
+  const leaders = useMemo<Row[]>(
+    () => rows.filter((item) => item.totalWorks >= PICK_MIN_WORKS).sort((a, b) => b.score - a.score).slice(0, 3),
+    [rows],
+  );
 
   const rising = useMemo(
     () => rows
@@ -198,18 +212,9 @@ function App() {
   const leaderMax = 80;
   const risingMax = Math.max(...rising.map((item) => item.change ?? 0), 1);
   const changeOf = (tag: string) => rows.find((item) => item.tag === tag)?.change ?? null;
-  const sortLabels: Record<SortKey, string> = {
-    score: 'タグ偏差値',
-    top100Per1000: '上位入り / 1,000作品',
-    change: '前週比（偏差値）',
-    topReachRate: '上位到達率',
-    newGenreTop100: '新作の上位100入り',
-    newWeeklyRanked: '新作ランクイン',
-    newTopReachRate: '新作の上位到達率',
-    rankingRate: 'ランクイン率',
-    weeklyRanked: '今週ランクイン数',
-    totalWorks: '作品数',
-  };
+  const sortLabels = Object.fromEntries(METRICS.map((m) => [m.key, m.label])) as Record<SortKey, string>;
+  const currentMetric = METRICS.find((m) => m.key === sortKey) ?? METRICS[0];
+  const chooseSort = (key: SortKey) => { setSortKey(key); setVisibleCount(50); };
   const formatters: Record<SortKey, (row: Row) => string> = {
     score: (row) => perThousand(row.score),
     top100Per1000: (row) => perThousand(row.top100Per1000),
@@ -224,7 +229,7 @@ function App() {
   };
   const sortHeader = (key: SortKey, label: string, className = '') => (
     <th className={`${className} ${sortKey === key ? 'is-sorted' : ''}`} aria-sort={sortKey === key ? 'descending' : 'none'}>
-      <button type="button" onClick={() => { setSortKey(key); setVisibleCount(50); }}>{label}{sortKey === key && <ArrowDown size={13} />}</button>
+      <button type="button" onClick={() => chooseSort(key)}>{label}{sortKey === key && <ArrowDown size={13} />}</button>
     </th>
   );
 
@@ -253,21 +258,17 @@ function App() {
         <section className="intro">
           <p className="intro-date">{week.dateLabel} 集計<span>第{issueNumber}号</span></p>
           <h1>今週、勢いのある<br className="br-mobile" />タグはどれ？</h1>
-          <div className="key-metric">
-            <strong>この表の見かた</strong>
-            <p>主な数字は<b>「タグ偏差値」</b>です。テストの偏差値と同じで、<b>50が全タグの平均、60なら上位およそ16%、70を超えれば上位2%ほどのトップクラス</b>です。作品数のわりにランキング上位へ入った割合（実力）と、新作が上位に入った割合（勢い）を半分ずつ合わせて出しています。</p>
-          </div>
           <ul className="facts">
             <li><span>集計したタグ</span><strong>{number.format(week.tags.length)}</strong></li>
-            <li><span>おすすめの候補</span><strong>{number.format(week.recommendations.length)}</strong></li>
             <li><span>比べた週</span><strong className="facts-text">{previous ? previous.dateLabel : 'なし（初回）'}</strong></li>
           </ul>
+          <p className="intro-help"><a href="#guide">数字の見かたはページの最後にあります ↓</a></p>
         </section>
 
         <section className="block" aria-labelledby="picks-title">
           <div className="block-head">
             <div className="head-row"><h2 id="picks-title">今週のおすすめタグ</h2>{shareButton(shareLinks.picks)}</div>
-            <p>{week.recommendationRule}のタグから、タグ偏差値の高い順</p>
+            <p>作品数{PICK_MIN_WORKS}以上のタグから、タグ偏差値の高い順に3つ</p>
           </div>
           <ol className="picks">
             {leaders.map((item, index) => {
@@ -335,7 +336,7 @@ function App() {
         <section className="block" id="all-tags" aria-labelledby="all-title">
           <div className="block-head">
             <h2 id="all-title">すべてのタグ</h2>
-            <p>並び順の切り替えや表の見出しで、大きい順に並べ替えられます</p>
+            <p>下のボタンか、表の見出しを押すと並べ替えられます</p>
           </div>
           <div className="toolbar">
             <label className="search">
@@ -343,13 +344,20 @@ function App() {
               <span className="sr-only">タグ名で検索</span>
               <input type="search" value={query} onChange={(event) => { setQuery(event.target.value); setVisibleCount(50); }} placeholder="タグ名で検索（例：ダンジョン）" />
             </label>
-            <label className="sort">
-              <span>並び順</span>
-              <select value={sortKey} onChange={(event) => { setSortKey(event.target.value as SortKey); setVisibleCount(50); }}>
-                {(Object.keys(sortLabels) as SortKey[]).map((key) => <option key={key} value={key}>{sortLabels[key]}</option>)}
-              </select>
-              <ChevronDown size={16} aria-hidden="true" />
-            </label>
+          </div>
+          <div className="metric-picker" role="group" aria-label="並べる項目">
+            <p className="picker-title">何の大きい順に並べる？</p>
+            {METRIC_GROUPS.map((group) => (
+              <div className="picker-group" key={group}>
+                <span className="picker-group-name">{group}</span>
+                <div className="picker-chips">
+                  {METRICS.filter((m) => m.group === group).map((m) => (
+                    <button type="button" key={m.key} className={`metric-chip ${sortKey === m.key ? 'is-active' : ''}`} aria-pressed={sortKey === m.key} onClick={() => chooseSort(m.key)}>{m.label}</button>
+                  ))}
+                </div>
+              </div>
+            ))}
+            <div className="picker-now"><strong>いまの並び：{currentMetric.label}の大きい順</strong><p>{currentMetric.desc}</p></div>
           </div>
           <label className="toggle">
             <input type="checkbox" checked={showSmall} onChange={(event) => { setShowSmall(event.target.checked); setVisibleCount(50); }} />
@@ -404,15 +412,30 @@ function App() {
           )}
         </section>
 
-        <section className="block" aria-labelledby="method-title">
-          <div className="block-head"><h2 id="method-title">数字の意味</h2><p>順位そのものではなく、タグの規模に対する結果を見ています</p></div>
-          <dl className="defs">
-            {Object.entries(week.definitions).map(([title, definition]) => (
-              <div key={title}><dt>{title}</dt><dd>{definition}</dd></div>
-            ))}
-            <div><dt>タグ偏差値</dt><dd>「上位100入り数 ÷ 作品数」と「新作の上位100入り数 ÷ 作品数」を、全タグの中での位置に直して半分ずつ合わせ、平均50・標準偏差10の点数にしたもの。作品数の少ないタグは数字が大きく振れやすいため、{PRIOR_WORKS}作ぶんの平均的な作品を足してならしています</dd></div>
-            <div><dt>前週比</dt><dd>タグ偏差値の、前の週との差</dd></div>
-          </dl>
+        <section className="block" id="guide" aria-labelledby="guide-title">
+          <div className="block-head"><h2 id="guide-title">数字の見かた</h2><p>順位そのものではなく、タグの規模に対してどれだけ上位に入ったかを見ています</p></div>
+          <div className="key-metric">
+            <strong>いちばん大事な数字：タグ偏差値</strong>
+            <p>{METRICS[0].desc}</p>
+          </div>
+          {METRIC_GROUPS.map((group) => (
+            <div className="defs-group" key={group}>
+              <h3>{group}</h3>
+              <dl className="defs">
+                {METRICS.filter((m) => m.group === group && m.key !== 'score').map((m) => (
+                  <div key={m.key}><dt>{m.label}</dt><dd>{m.desc}</dd></div>
+                ))}
+              </dl>
+            </div>
+          ))}
+          <div className="defs-group">
+            <h3>欄の選び方</h3>
+            <dl className="defs">
+              <div><dt>今週のおすすめタグ</dt><dd>作品数{PICK_MIN_WORKS}以上のタグのうち、タグ偏差値の高い3つです。</dd></div>
+              <div><dt>先週から伸びたタグ</dt><dd>作品数{MIN_WORKS_FOR_RISING}以上のタグのうち、タグ偏差値が先週より上がったものです。</dd></div>
+              <div><dt>小さいけれど光っているタグ</dt><dd>作品数{NICHE_MIN_WORKS}〜{NICHE_MAX_WORKS - 1}で上位100入りが{NICHE_MIN_HITS}作以上のタグを、ならす前の数字で並べたものです。</dd></div>
+            </dl>
+          </div>
           <p className="caution"><strong>ご注意</strong>{week.caution}</p>
         </section>
       </main>

@@ -246,4 +246,26 @@ h1,h2,h3{font-family:'Noto Serif JP',serif;font-weight:600;line-height:1.35;marg
 .head-row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .section-share{display:inline-flex;align-items:center;gap:6px;height:40px;padding:0 14px;border:1px solid var(--green);border-radius:8px;color:var(--green);background:var(--surface);text-decoration:none;font-size:14px;font-weight:600;white-space:nowrap}
 .section-share:hover{background:var(--green-soft)}
+.intro-help{margin:14px 0 0;font-size:14px}
+.intro-help a{color:var(--green)}
+.metric-picker{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin:12px 0}
+.picker-title{margin:0 0 10px;font-weight:700;font-size:16px}
+.picker-group{display:flex;align-items:flex-start;gap:12px;padding:6px 0;border-top:1px dashed var(--line)}
+.picker-group:first-of-type{border-top:0}
+.picker-group-name{flex:none;width:7em;font-size:13px;color:var(--sub);padding-top:9px}
+.picker-chips{display:flex;flex-wrap:wrap;gap:6px}
+.metric-chip{min-height:38px;padding:0 14px;border:1px solid var(--line-strong);border-radius:999px;background:#fff;font-size:14px;cursor:pointer}
+.metric-chip:hover{border-color:var(--green);color:var(--green)}
+.metric-chip.is-active{background:var(--green);border-color:var(--green);color:#fff;font-weight:600}
+.picker-now{margin-top:10px;background:var(--green-soft);border-radius:8px;padding:10px 14px}
+.picker-now strong{font-size:15px;color:var(--green)}
+.picker-now p{margin:2px 0 0;font-size:14px;color:var(--ink)}
+.defs-group{margin-top:18px}
+.defs-group h3{font-family:'Noto Sans JP',sans-serif;font-size:15px;color:var(--green);margin:0 0 8px}
+#guide .key-metric{max-width:none}
+@media (max-width:600px){
+  .metric-picker{padding:14px}
+  .picker-group{flex-direction:column;gap:4px}
+  .picker-group-name{width:auto;padding-top:4px}
+}
 
