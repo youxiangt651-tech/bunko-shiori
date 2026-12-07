@@ -243,4 +243,7 @@ h1,h2,h3{font-family:'Noto Serif JP',serif;font-weight:600;line-height:1.35;marg
   .niche-detail{display:block;grid-column:2/4;grid-row:2;font-size:13px}
   .niche .rising-now{grid-column:2/4;grid-row:3;text-align:left}
 }
+.head-row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.section-share{display:inline-flex;align-items:center;gap:6px;height:40px;padding:0 14px;border:1px solid var(--green);border-radius:8px;color:var(--green);background:var(--surface);text-decoration:none;font-size:14px;font-weight:600;white-space:nowrap}
+.section-share:hover{background:var(--green-soft)}
 

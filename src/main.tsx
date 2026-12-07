@@ -164,23 +164,33 @@ function App() {
     return () => window.removeEventListener('hashchange', onHash);
   }, [weeks]);
 
-  const shareUrl = useMemo(() => {
-    if (!week) return '';
-    // Xのハッシュタグに使えない記号（空白・【】・／など）は取り除く
+  // ランキングごとのX投稿リンク。本文に上位3つ、末尾に #カクヨム ＋その3タグだけを並べる
+  const shareLinks = useMemo(() => {
+    if (!week) return { picks: '', rising: '', niche: '' };
     const hashtag = (tag: string) => {
       const cleaned = tag.replace(/[^\p{L}\p{N}_ー]/gu, '');
-      return cleaned && !/^\d+$/.test(cleaned) ? `#${cleaned}` : tag;
+      return cleaned && !/^\d+$/.test(cleaned) ? `#${cleaned}` : '';
     };
-    const picks = leaders.map((item, index) => `${index + 1}. ${item.tag}（${perThousand(item.score)}）`).join('\n');
-    const risingLine = rising[0] ? `\n急上昇：${rising[0].tag}（前週比${signed(rising[0].change ?? 0)}）` : '';
-    const tagLine = [...new Set(['#カクヨム', ...leaders.map((item) => hashtag(item.tag)), ...(rising[0] ? [hashtag(rising[0].tag)] : [])])]
-      .filter((t) => t.startsWith('#'))
-      .join(' ');
-    const text = `カクヨム タグトレンド｜${week.dateLabel}\nタグ偏差値 今週のおすすめ\n${picks}${risingLine}\n\n${tagLine}`;
     const base = SITE_URL || window.location.href.split('#')[0];
     const url = `${base}#week-${week.date}`;
-    return `https://x.com/intent/post?text=${encodeURIComponent(text)}&url=${encodeURIComponent(url)}`;
-  }, [week, leaders, rising]);
+    const build = (title: string, items: { tag: string; value: string }[]) => {
+      if (items.length === 0) return '';
+      const top = items.slice(0, 3);
+      const lines = top.map((item, index) => `${index + 1}. ${item.tag}（${item.value}）`).join('\n');
+      const tags = [...new Set(['#カクヨム', ...top.map((item) => hashtag(item.tag))])].filter(Boolean).join(' ');
+      const text = `カクヨム タグトレンド｜${week.dateLabel}\n${title}\n${lines}\n\n${tags}`;
+      return `https://x.com/intent/post?text=${encodeURIComponent(text)}&url=${encodeURIComponent(url)}`;
+    };
+    return {
+      picks: build('タグ偏差値 今週のおすすめ', leaders.map((item) => ({ tag: item.tag, value: perThousand(item.score) }))),
+      rising: build('先週から伸びたタグ', rising.map((item) => ({ tag: item.tag, value: `前週比${signed(item.change ?? 0)}` }))),
+      niche: build('小さいけれど光っているタグ', niche.map((item) => ({ tag: item.tag, value: `${item.totalWorks}作中${item.genreTop100}作が上位入り` }))),
+    };
+  }, [week, leaders, rising, niche]);
+  const shareUrl = shareLinks.picks;
+  const shareButton = (href: string) => (href
+    ? <a className="section-share" href={href} target="_blank" rel="noreferrer"><Share2 size={15} aria-hidden="true" />この3つをXでシェア</a>
+    : null);
 
   if (loading) return <main className="loading"><span className="brand-mark"><BookOpen size={20} /></span><p>データを読み込んでいます…</p></main>;
   if (!week) return <main className="loading"><h1>週次データがまだありません</h1><p>データファイルをご確認ください。</p></main>;
@@ -256,7 +266,7 @@ function App() {
 
         <section className="block" aria-labelledby="picks-title">
           <div className="block-head">
-            <h2 id="picks-title">今週のおすすめタグ</h2>
+            <div className="head-row"><h2 id="picks-title">今週のおすすめタグ</h2>{shareButton(shareLinks.picks)}</div>
             <p>{week.recommendationRule}のタグから、タグ偏差値の高い順</p>
           </div>
           <ol className="picks">
@@ -282,7 +292,7 @@ function App() {
 
         <section className="block" aria-labelledby="rising-title">
           <div className="block-head">
-            <h2 id="rising-title">先週から伸びたタグ</h2>
+            <div className="head-row"><h2 id="rising-title">先週から伸びたタグ</h2>{shareButton(shareLinks.rising)}</div>
             <p>{previous ? `${previous.dateLabel}と比べて、タグ偏差値が上がったタグ（作品数${MIN_WORKS_FOR_RISING}以上）` : '前週のデータが入ると表示されます'}</p>
           </div>
           {previous && rising.length > 0 ? (
@@ -304,7 +314,7 @@ function App() {
 
         <section className="block" aria-labelledby="niche-title">
           <div className="block-head">
-            <h2 id="niche-title">小さいけれど光っているタグ</h2>
+            <div className="head-row"><h2 id="niche-title">小さいけれど光っているタグ</h2>{shareButton(shareLinks.niche)}</div>
             <p>作品数{NICHE_MIN_WORKS}〜{NICHE_MAX_WORKS - 1}で、上位100入りが{NICHE_MIN_HITS}作以上あるタグを、上位入り / 1,000作品の多い順に。作品が少ないぶん数字は振れやすいので、「これから伸びるかも」の候補としてご覧ください（コンテスト用のタグは除いています）</p>
           </div>
           {niche.length > 0 ? (
