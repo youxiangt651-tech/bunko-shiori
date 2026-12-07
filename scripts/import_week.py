@@ -20,14 +20,24 @@ def read_sheet_rows(sheet):
             continue
         tag, total, weekly, top100 = row[:4]
         total, weekly, top100 = int(total or 0), int(weekly or 0), int(top100 or 0)
-        items.append({
+        item = {
             "tag": str(tag),
             "totalWorks": total,
             "weeklyRanked": weekly,
             "genreTop100": top100,
             "rankingRate": weekly / total if total else 0,
             "top100Per1000": top100 / total * 1000 if total else 0,
-        })
+            "topReachRate": top100 / weekly if weekly else 0,
+        }
+        # 5・6列目があれば「新作ランクイン数」「新作上位100入り数」として読む
+        if len(row) >= 6 and isinstance(row[4], (int, float)) and isinstance(row[5], (int, float)):
+            new_weekly, new_top = int(row[4] or 0), int(row[5] or 0)
+            item.update({
+                "newWeeklyRanked": new_weekly,
+                "newGenreTop100": new_top,
+                "newTopReachRate": new_top / new_weekly if new_weekly else 0,
+            })
+        items.append(item)
     return items
 
 

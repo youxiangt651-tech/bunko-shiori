@@ -208,3 +208,22 @@ h1,h2,h3{font-family:'Noto Serif JP',serif;font-weight:600;line-height:1.35;marg
   .pick-stats dt{font-size:13px}
   .pick-stats dd{font-size:14px}
 }
+/* 新作の列は薄い色で区切る */
+.tags th.col-new{background:#e9e4f0}
+.tags td.col-new{background:rgba(120,100,160,.05)}
+.pick-stats{grid-template-columns:repeat(4,minmax(0,1fr))}
+@media (max-width:600px){.tags td.col-new{background:none}.tags td.col-new:first-of-type{}}
+.tags td.col-tag{min-width:10em}
+@media (max-width:600px){
+  .tags td.col-tag{min-width:0}
+  .tags td.col-rank{grid-row:1/6}
+  .tags td:nth-child(n+4){margin:0;padding:0;border:0}
+  .tags td:nth-child(even):nth-child(n+4){grid-column:2}
+  .tags td:nth-child(odd):nth-child(n+5){grid-column:3}
+  .tags td:nth-child(4),.tags td:nth-child(5){grid-row:2;margin-top:6px;padding-top:6px;border-top:1px dashed #e6dfd1}
+  .tags td:nth-child(6),.tags td:nth-child(7){grid-row:3}
+  .tags td:nth-child(8),.tags td:nth-child(9){grid-row:4}
+  .tags td:nth-child(10),.tags td:nth-child(11){grid-row:5}
+  .tags td.col-new::before{color:#6b5a8a!important}
+}
+

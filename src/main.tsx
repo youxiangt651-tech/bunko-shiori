@@ -10,6 +10,10 @@ type Tag = {
   genreTop100: number;
   rankingRate: number;
   top100Per1000: number;
+  newWeeklyRanked?: number;
+  newGenreTop100?: number;
+  newTopReachRate?: number;
+  topReachRate?: number;
 };
 type Week = {
   date: string;
@@ -23,7 +27,7 @@ type Week = {
 };
 
 type Row = Tag & { change: number | null };
-type SortKey = 'top100Per1000' | 'change' | 'rankingRate' | 'weeklyRanked' | 'totalWorks';
+type SortKey = 'top100Per1000' | 'change' | 'topReachRate' | 'newGenreTop100' | 'newWeeklyRanked' | 'newTopReachRate' | 'rankingRate' | 'weeklyRanked' | 'totalWorks';
 const MIN_WORKS_FOR_RISING = 300;
 const MIN_WORKS_DEFAULT = 100;
 // 公開ページのURL（Xで共有するリンク）。空のときは開いているページのURLを使う
@@ -34,6 +38,7 @@ const weekFromLocation = () => {
 };
 const number = new Intl.NumberFormat('ja-JP');
 const pct = (value: number) => `${(value * 100).toFixed(1)}%`;
+const opt = (value: number | undefined, format: (v: number) => string) => (value === undefined || value === null ? '—' : format(value));
 const perThousand = (value: number) => value.toFixed(1);
 const signed = (value: number) => `${value > 0 ? '+' : value < 0 ? '−' : '±'}${Math.abs(value).toFixed(1)}`;
 const changeClass = (value: number | null) => (value === null ? 'change-none' : value > 0 ? 'change-up' : value < 0 ? 'change-down' : 'change-flat');
@@ -93,7 +98,7 @@ function App() {
 
   const filteredTags = useMemo(() => {
     const normalized = query.trim().toLocaleLowerCase('ja-JP');
-    const value = (item: Row) => (sortKey === 'change' ? item.change ?? -Infinity : item[sortKey]);
+    const value = (item: Row) => (sortKey === 'change' ? item.change ?? -Infinity : item[sortKey] ?? -Infinity);
     return rows
       .filter((item) => showSmall || normalized || item.totalWorks >= MIN_WORKS_DEFAULT)
       .filter((item) => !normalized || item.tag.toLocaleLowerCase('ja-JP').includes(normalized))
@@ -131,6 +136,10 @@ function App() {
   const sortLabels: Record<SortKey, string> = {
     top100Per1000: '上位入り / 1,000作品',
     change: '前週比',
+    topReachRate: '上位到達率',
+    newGenreTop100: '新作の上位100入り',
+    newWeeklyRanked: '新作ランクイン',
+    newTopReachRate: '新作の上位到達率',
     rankingRate: 'ランクイン率',
     weeklyRanked: '今週ランクイン数',
     totalWorks: '作品数',
@@ -195,6 +204,7 @@ function App() {
                     <div><dt>作品数</dt><dd>{number.format(item.totalWorks)}</dd></div>
                     <div><dt>上位100入り</dt><dd>{number.format(item.genreTop100)}</dd></div>
                     <div><dt>ランクイン率</dt><dd>{pct(item.rankingRate)}</dd></div>
+                    {item.newGenreTop100 !== undefined && <div><dt>うち新作</dt><dd>{number.format(item.newGenreTop100)}</dd></div>}
                   </dl>
                 </li>
               );
@@ -259,6 +269,10 @@ function App() {
                   {sortHeader('totalWorks', '作品数')}
                   {sortHeader('weeklyRanked', '今週ランクイン')}
                   {sortHeader('rankingRate', 'ランクイン率')}
+                  {sortHeader('topReachRate', '上位到達率')}
+                  {sortHeader('newWeeklyRanked', '新作ランクイン', 'col-new')}
+                  {sortHeader('newGenreTop100', '新作の上位100入り', 'col-new')}
+                  {sortHeader('newTopReachRate', '新作の上位到達率', 'col-new')}
                 </tr>
               </thead>
               <tbody>
@@ -271,6 +285,10 @@ function App() {
                     <td data-l="作品数">{number.format(item.totalWorks)}</td>
                     <td data-l="今週ランクイン">{number.format(item.weeklyRanked)}</td>
                     <td data-l="ランクイン率">{pct(item.rankingRate)}</td>
+                    <td data-l="上位到達率">{opt(item.topReachRate, pct)}</td>
+                    <td className="col-new" data-l="新作ランクイン">{opt(item.newWeeklyRanked, number.format)}</td>
+                    <td className="col-new" data-l="新作の上位100入り">{opt(item.newGenreTop100, number.format)}</td>
+                    <td className="col-new" data-l="新作の上位到達率">{item.newWeeklyRanked === 0 ? '—' : opt(item.newTopReachRate, pct)}</td>
                   </tr>
                 ))}
               </tbody>
