@@ -287,6 +287,31 @@ function App() {
     weeklyRanked: (row) => number.format(row.weeklyRanked),
     totalWorks: (row) => number.format(row.totalWorks),
   };
+  // 色分け：その週の全タグの中で何%の位置か（中央値＝50%）。赤＝中央値より大きい、青＝小さい
+  const COLOR_KEYS: MetricKey[] = ['score', 'top100Per1000', 'expectedRatio', 'topReachRate', 'totalWorks', 'weeklyRanked', 'rankingRate', 'newWorks30d', 'newHitRate', 'newWeeklyRanked', 'newGenreTop100', 'newTopReachRate'];
+  const valueOf = (row: Row, key: MetricKey): number | null => {
+    if (key === 'newTopReachRate' && row.newWeeklyRanked === 0) return null;
+    const v = key === 'change' ? row.change : row[key];
+    return typeof v === 'number' && Number.isFinite(v) ? v : null;
+  };
+  const sortedByKey = new Map<MetricKey, number[]>(COLOR_KEYS.map((key) => [key, rows.map((row) => valueOf(row, key)).filter((v): v is number => v !== null).sort((a, b) => a - b)]));
+  const percentile = (key: MetricKey, v: number) => {
+    const xs = sortedByKey.get(key) ?? [];
+    if (xs.length === 0) return 0.5;
+    let lo = 0; let hi = xs.length;
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (xs[mid] < v) lo = mid + 1; else hi = mid; }
+    let eq = lo; while (eq < xs.length && xs[eq] === v) eq += 1;
+    return (lo + (eq - lo) / 2) / xs.length;
+  };
+  const tint = (key: MetricKey, row: Row): React.CSSProperties | undefined => {
+    const v = valueOf(row, key);
+    if (v === null) return undefined;
+    const t = (percentile(key, v) - 0.5) * 2;
+    if (Math.abs(t) < 0.1) return undefined;
+    const a = (Math.abs(t) * 0.55).toFixed(2);
+    return { background: t > 0 ? `rgba(214,96,77,${a})` : `rgba(67,147,195,${a})` };
+  };
+  const cell = (key: MetricKey, row: Row, text: string) => <span className="v" style={tint(key, row)}>{text}</span>;
   const sortHeader = (key: SortKey, label: string, className = '') => (
     <th className={`${className} ${sortKey === key ? 'is-sorted' : ''}`} aria-sort={sortKey === key ? (sortDir === 'desc' ? 'descending' : 'ascending') : 'none'}>
       <button type="button" onClick={() => headerSort(key)}>{label}{sortKey === key && <DirIcon size={13} />}</button>
@@ -443,6 +468,11 @@ function App() {
             <input type="checkbox" checked={showSmall} onChange={(event) => { setShowSmall(event.target.checked); setVisibleCount(50); }} />
             <span>作品数{MIN_WORKS_DEFAULT}未満のタグも表示する<small>（作品が少ないと数字が大きく振れやすいため、ふだんは隠しています。検索したときは常に表示）</small></span>
           </label>
+          <div className="color-legend" aria-label="色の見かた">
+            <span className="lg-label">色の見かた</span>
+            <span className="lg-bar" aria-hidden="true" />
+            <span className="lg-text"><b className="lg-low">青</b>：その週の全タグの真ん中（中央値）より小さい　<b className="lg-high">赤</b>：大きい　色が濃いほど差が大きい</span>
+          </div>
           <p className="result-count">{query ? `「${query}」を含むタグ：` : ''}{number.format(filteredTags.length)}件（{sortLabels[sortKey]}の{dirLabel}）</p>
           <div className="table-wrap">
             <table className="tags">
@@ -473,19 +503,19 @@ function App() {
                     <td className="col-rank">{index + 1}</td>
                     <td className="col-tag">{item.tag}</td>
                     <td className="col-big" aria-hidden="true"><strong>{formatters[sortKey](item)}</strong><small>{sortLabels[sortKey]}</small></td>
-                    <td className="col-main" data-l="タグ偏差値">{perThousand(item.score)}</td>
+                    <td className="col-main" data-l="タグ偏差値">{cell('score', item, perThousand(item.score))}</td>
                     <td className={`col-change ${changeClass(item.change)}`} data-l="前週比">{item.change === null ? (previous ? '新登場' : '—') : signed(item.change)}</td>
-                    <td data-l="上位入り / 1,000作品">{perThousand(item.top100Per1000)}</td>
-                    <td data-l="期待比">{formatters.expectedRatio(item)}</td>
-                    <td data-l="上位到達率">{opt(item.topReachRate, pct)}</td>
-                    <td data-l="作品数">{number.format(item.totalWorks)}</td>
-                    <td data-l="今週ランクイン">{number.format(item.weeklyRanked)}</td>
-                    <td data-l="ランクイン率">{pct(item.rankingRate)}</td>
-                    <td className="col-new" data-l="新作数">{opt(item.newWorks30d, number.format)}</td>
-                    <td className="col-new" data-l="新作の上位入り率">{opt(item.newHitRate, pct)}</td>
-                    <td className="col-new" data-l="新作ランクイン">{opt(item.newWeeklyRanked, number.format)}</td>
-                    <td className="col-new" data-l="新作の上位100入り">{opt(item.newGenreTop100, number.format)}</td>
-                    <td className="col-new" data-l="新作の上位到達率">{item.newWeeklyRanked === 0 ? '—' : opt(item.newTopReachRate, pct)}</td>
+                    <td data-l="上位入り / 1,000作品">{cell('top100Per1000', item, perThousand(item.top100Per1000))}</td>
+                    <td data-l="期待比">{cell('expectedRatio', item, formatters.expectedRatio(item))}</td>
+                    <td data-l="上位到達率">{cell('topReachRate', item, opt(item.topReachRate, pct))}</td>
+                    <td data-l="作品数">{cell('totalWorks', item, number.format(item.totalWorks))}</td>
+                    <td data-l="今週ランクイン">{cell('weeklyRanked', item, number.format(item.weeklyRanked))}</td>
+                    <td data-l="ランクイン率">{cell('rankingRate', item, pct(item.rankingRate))}</td>
+                    <td className="col-new" data-l="新作数">{cell('newWorks30d', item, opt(item.newWorks30d, number.format))}</td>
+                    <td className="col-new" data-l="新作の上位入り率">{cell('newHitRate', item, opt(item.newHitRate, pct))}</td>
+                    <td className="col-new" data-l="新作ランクイン">{cell('newWeeklyRanked', item, opt(item.newWeeklyRanked, number.format))}</td>
+                    <td className="col-new" data-l="新作の上位100入り">{cell('newGenreTop100', item, opt(item.newGenreTop100, number.format))}</td>
+                    <td className="col-new" data-l="新作の上位到達率">{cell('newTopReachRate', item, item.newWeeklyRanked === 0 ? '—' : opt(item.newTopReachRate, pct))}</td>
                   </tr>
                 ))}
               </tbody>

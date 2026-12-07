@@ -283,4 +283,12 @@ h1,h2,h3{font-family:'Noto Serif JP',serif;font-weight:600;line-height:1.35;marg
 .acc-icon{margin-left:auto;color:var(--sub);transition:transform .15s}
 .acc-item.is-open .acc-icon{transform:rotate(180deg)}
 .acc-item .picker-chips{padding:2px 4px 14px}
+/* 中央値との差の色分け */
+.tags .v{display:inline-block;min-width:3.6em;padding:1px 6px;border-radius:5px;text-align:right}
+.color-legend{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:8px 0 4px;font-size:13px;color:var(--sub)}
+.lg-label{font-weight:600;color:var(--ink)}
+.lg-bar{width:120px;height:10px;border-radius:99px;background:linear-gradient(90deg,rgba(67,147,195,.55),rgba(67,147,195,.1) 45%,transparent 50%,rgba(214,96,77,.1) 55%,rgba(214,96,77,.55));border:1px solid var(--line)}
+.lg-low{color:#2f6f99}.lg-high{color:#b0452f}
+@media (max-width:600px){.tags td:nth-child(n+4) .v{min-width:0;padding:0 5px}}
 
+@media (max-width:600px){.tags td:nth-child(n+4){align-items:flex-start}.tags td:nth-child(n+4) .v{align-self:flex-start;line-height:1.6;flex:none}}
