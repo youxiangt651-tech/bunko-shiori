@@ -1,0 +1,309 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { createRoot } from 'react-dom/client';
+import { ArrowDown, BookOpen, ChevronDown, ExternalLink, Search, Share2, TrendingUp } from 'lucide-react';
+import './style.css';
+
+type Tag = {
+  tag: string;
+  totalWorks: number;
+  weeklyRanked: number;
+  genreTop100: number;
+  rankingRate: number;
+  top100Per1000: number;
+};
+type Week = {
+  date: string;
+  dateLabel: string;
+  source: string;
+  definitions: Record<string, string>;
+  recommendationRule: string;
+  caution: string;
+  recommendations: Tag[];
+  tags: Tag[];
+};
+
+type Row = Tag & { change: number | null };
+type SortKey = 'top100Per1000' | 'change' | 'rankingRate' | 'weeklyRanked' | 'totalWorks';
+const MIN_WORKS_FOR_RISING = 300;
+const MIN_WORKS_DEFAULT = 100;
+// 公開ページのURL（Xで共有するリンク）。空のときは開いているページのURLを使う
+const SITE_URL = 'https://youxiangt651-tech.github.io/bunko-shiori/';
+const weekFromLocation = () => {
+  const hash = window.location.hash.match(/^#week-(\d{4}-\d{2}-\d{2})$/);
+  return hash?.[1] ?? new URLSearchParams(window.location.search).get('week');
+};
+const number = new Intl.NumberFormat('ja-JP');
+const pct = (value: number) => `${(value * 100).toFixed(1)}%`;
+const perThousand = (value: number) => value.toFixed(1);
+const signed = (value: number) => `${value > 0 ? '+' : value < 0 ? '−' : '±'}${Math.abs(value).toFixed(1)}`;
+const changeClass = (value: number | null) => (value === null ? 'change-none' : value > 0 ? 'change-up' : value < 0 ? 'change-down' : 'change-flat');
+
+function App() {
+  const [weeks, setWeeks] = useState<Week[]>([]);
+  const [selected, setSelected] = useState('');
+  const [query, setQuery] = useState('');
+  const [sortKey, setSortKey] = useState<SortKey>('top100Per1000');
+  const [visibleCount, setVisibleCount] = useState(50);
+  const [showSmall, setShowSmall] = useState(false);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    fetch(`${import.meta.env.BASE_URL}data/weeks.json`)
+      .then((response) => {
+        if (!response.ok) throw new Error('週次データを読み込めませんでした');
+        return response.json() as Promise<Week[]>;
+      })
+      .then((data) => {
+        const ordered = [...data].sort((a, b) => b.date.localeCompare(a.date));
+        setWeeks(ordered);
+        const fromUrl = weekFromLocation();
+        const initial = ordered.find((week) => week.date === fromUrl) ?? ordered[0];
+        if (initial) setSelected(initial.date);
+      })
+      .catch(() => setWeeks([]))
+      .finally(() => setLoading(false));
+  }, []);
+
+  const week = weeks.find((item) => item.date === selected) ?? weeks[0];
+  const weekIndex = week ? weeks.indexOf(week) : -1;
+  const previous = weekIndex >= 0 ? weeks[weekIndex + 1] : undefined;
+  const issueNumber = weekIndex >= 0 ? weeks.length - weekIndex : 1;
+  const leaders = useMemo(
+    () => [...(week?.recommendations ?? [])].sort((a, b) => b.top100Per1000 - a.top100Per1000).slice(0, 3),
+    [week],
+  );
+
+  // 前週比：上位入り/1,000作品 の差（ポイント）。前週にないタグは null
+  const rows = useMemo<Row[]>(() => {
+    if (!week) return [];
+    const before = new Map((previous?.tags ?? []).map((item) => [item.tag, item]));
+    return week.tags.map((item) => {
+      const old = before.get(item.tag);
+      return { ...item, change: old ? item.top100Per1000 - old.top100Per1000 : null };
+    });
+  }, [week, previous]);
+
+  const rising = useMemo(
+    () => rows
+      .filter((item) => item.change !== null && item.change > 0 && item.totalWorks >= MIN_WORKS_FOR_RISING)
+      .sort((a, b) => (b.change ?? 0) - (a.change ?? 0))
+      .slice(0, 5),
+    [rows],
+  );
+
+  const filteredTags = useMemo(() => {
+    const normalized = query.trim().toLocaleLowerCase('ja-JP');
+    const value = (item: Row) => (sortKey === 'change' ? item.change ?? -Infinity : item[sortKey]);
+    return rows
+      .filter((item) => showSmall || normalized || item.totalWorks >= MIN_WORKS_DEFAULT)
+      .filter((item) => !normalized || item.tag.toLocaleLowerCase('ja-JP').includes(normalized))
+      .sort((a, b) => value(b) - value(a) || a.tag.localeCompare(b.tag, 'ja'));
+  }, [rows, query, sortKey, showSmall]);
+
+  const selectWeek = (date: string) => {
+    setSelected(date);
+    setVisibleCount(50);
+    try { window.history.replaceState(null, '', `#week-${date}`); } catch { /* 表示には影響なし */ }
+  };
+
+  useEffect(() => {
+    const onHash = () => { const date = weekFromLocation(); if (date && weeks.some((w) => w.date === date)) setSelected(date); };
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, [weeks]);
+
+  const shareUrl = useMemo(() => {
+    if (!week) return '';
+    const picks = leaders.map((item, index) => `${index + 1}. ${item.tag}（${perThousand(item.top100Per1000)}）`).join('\n');
+    const risingLine = rising[0] ? `\n急上昇：${rising[0].tag}（前週比${signed(rising[0].change ?? 0)}）` : '';
+    const text = `カクヨム タグトレンド｜${week.dateLabel}\n作品数あたりの上位入り 今週のおすすめ\n${picks}${risingLine}\n#カクヨム`;
+    const base = SITE_URL || window.location.href.split('#')[0];
+    const url = `${base}#week-${week.date}`;
+    return `https://x.com/intent/post?text=${encodeURIComponent(text)}&url=${encodeURIComponent(url)}`;
+  }, [week, leaders, rising]);
+
+  if (loading) return <main className="loading"><span className="brand-mark"><BookOpen size={20} /></span><p>データを読み込んでいます…</p></main>;
+  if (!week) return <main className="loading"><h1>週次データがまだありません</h1><p>データファイルをご確認ください。</p></main>;
+
+  const leaderMax = Math.max(...leaders.map((item) => item.top100Per1000), 1);
+  const risingMax = Math.max(...rising.map((item) => item.change ?? 0), 1);
+  const changeOf = (tag: string) => rows.find((item) => item.tag === tag)?.change ?? null;
+  const sortLabels: Record<SortKey, string> = {
+    top100Per1000: '上位入り / 1,000作品',
+    change: '前週比',
+    rankingRate: 'ランクイン率',
+    weeklyRanked: '今週ランクイン数',
+    totalWorks: '作品数',
+  };
+  const sortHeader = (key: SortKey, label: string, className = '') => (
+    <th className={`${className} ${sortKey === key ? 'is-sorted' : ''}`} aria-sort={sortKey === key ? 'descending' : 'none'}>
+      <button type="button" onClick={() => { setSortKey(key); setVisibleCount(50); }}>{label}{sortKey === key && <ArrowDown size={13} />}</button>
+    </th>
+  );
+
+  return (
+    <div className="page">
+      <header className="topbar">
+        <div className="topbar-inner">
+          <a className="brand" href="#top">
+            <span className="brand-mark"><BookOpen size={18} strokeWidth={1.8} /></span>
+            <span><strong>文庫の栞</strong><small>カクヨム タグトレンド</small></span>
+          </a>
+          <div className="controls">
+            <label className="week-select">
+              <span className="sr-only">集計週を選ぶ</span>
+              <select value={week.date} onChange={(event) => selectWeek(event.target.value)}>
+                {weeks.map((item) => <option key={item.date} value={item.date}>{item.dateLabel}</option>)}
+              </select>
+              <ChevronDown size={16} aria-hidden="true" />
+            </label>
+            <a className="share" href={shareUrl} target="_blank" rel="noreferrer"><Share2 size={16} /><span>Xでシェア</span></a>
+          </div>
+        </div>
+      </header>
+
+      <main id="top" className="wrap">
+        <section className="intro">
+          <p className="intro-date">{week.dateLabel} 集計<span>第{issueNumber}号</span></p>
+          <h1>今週、作品数のわりに<br className="br-mobile" />上位に入ったタグ</h1>
+          <div className="key-metric">
+            <strong>この表の見かた</strong>
+            <p>主な数字は<b>「上位入り / 1,000作品」</b>です。そのタグの作品1,000作あたり、ジャンル別の週間ランキング100位以内に何作入ったかを表します。<b>大きいほど、作品数のわりに上位に入っています。</b></p>
+          </div>
+          <ul className="facts">
+            <li><span>集計したタグ</span><strong>{number.format(week.tags.length)}</strong></li>
+            <li><span>おすすめの候補</span><strong>{number.format(week.recommendations.length)}</strong></li>
+            <li><span>比べた週</span><strong className="facts-text">{previous ? previous.dateLabel : 'なし（初回）'}</strong></li>
+          </ul>
+        </section>
+
+        <section className="block" aria-labelledby="picks-title">
+          <div className="block-head">
+            <h2 id="picks-title">今週のおすすめタグ</h2>
+            <p>{week.recommendationRule}のタグから、上位入り / 1,000作品の多い順</p>
+          </div>
+          <ol className="picks">
+            {leaders.map((item, index) => {
+              const change = changeOf(item.tag);
+              return (
+                <li className={`pick ${index === 0 ? 'pick-first' : ''}`} key={item.tag}>
+                  <div className="pick-top"><span className="pick-rank">{index + 1}位</span>{change !== null && <span className={`chip ${changeClass(change)}`}>前週比 {signed(change)}</span>}</div>
+                  <h3>{item.tag}</h3>
+                  <p className="pick-value"><strong>{perThousand(item.top100Per1000)}</strong><span>上位入り / 1,000作品</span></p>
+                  <div className="bar" aria-hidden="true"><i style={{ width: `${(item.top100Per1000 / leaderMax) * 100}%` }} /></div>
+                  <dl className="pick-stats">
+                    <div><dt>作品数</dt><dd>{number.format(item.totalWorks)}</dd></div>
+                    <div><dt>上位100入り</dt><dd>{number.format(item.genreTop100)}</dd></div>
+                    <div><dt>ランクイン率</dt><dd>{pct(item.rankingRate)}</dd></div>
+                  </dl>
+                </li>
+              );
+            })}
+          </ol>
+        </section>
+
+        <section className="block" aria-labelledby="rising-title">
+          <div className="block-head">
+            <h2 id="rising-title">先週から伸びたタグ</h2>
+            <p>{previous ? `${previous.dateLabel}と比べて、上位入り / 1,000作品が増えたタグ（作品数${MIN_WORKS_FOR_RISING}以上）` : '前週のデータが入ると表示されます'}</p>
+          </div>
+          {previous && rising.length > 0 ? (
+            <ol className="rising">
+              {rising.map((item, index) => (
+                <li key={item.tag}>
+                  <span className="rising-rank">{index + 1}</span>
+                  <span className="rising-tag">{item.tag}</span>
+                  <span className="rising-bar" aria-hidden="true"><i style={{ width: `${((item.change ?? 0) / risingMax) * 100}%` }} /></span>
+                  <span className="rising-change"><TrendingUp size={16} aria-hidden="true" />{signed(item.change ?? 0)}</span>
+                  <span className="rising-now">今週 {perThousand(item.top100Per1000)}</span>
+                </li>
+              ))}
+            </ol>
+          ) : (
+            <p className="empty">{previous ? '今週は先週より伸びたタグがありませんでした。' : 'これが最初の集計週のため、比べる前週のデータがまだありません。来週の更新から表示されます。'}</p>
+          )}
+        </section>
+
+        <section className="block" id="all-tags" aria-labelledby="all-title">
+          <div className="block-head">
+            <h2 id="all-title">すべてのタグ</h2>
+            <p>並び順の切り替えや表の見出しで、大きい順に並べ替えられます</p>
+          </div>
+          <div className="toolbar">
+            <label className="search">
+              <Search size={18} aria-hidden="true" />
+              <span className="sr-only">タグ名で検索</span>
+              <input type="search" value={query} onChange={(event) => { setQuery(event.target.value); setVisibleCount(50); }} placeholder="タグ名で検索（例：ダンジョン）" />
+            </label>
+            <label className="sort">
+              <span>並び順</span>
+              <select value={sortKey} onChange={(event) => { setSortKey(event.target.value as SortKey); setVisibleCount(50); }}>
+                {(Object.keys(sortLabels) as SortKey[]).map((key) => <option key={key} value={key}>{sortLabels[key]}</option>)}
+              </select>
+              <ChevronDown size={16} aria-hidden="true" />
+            </label>
+          </div>
+          <label className="toggle">
+            <input type="checkbox" checked={showSmall} onChange={(event) => { setShowSmall(event.target.checked); setVisibleCount(50); }} />
+            <span>作品数{MIN_WORKS_DEFAULT}未満のタグも表示する<small>（作品が少ないと数字が大きく振れやすいため、ふだんは隠しています。検索したときは常に表示）</small></span>
+          </label>
+          <p className="result-count">{query ? `「${query}」を含むタグ：` : ''}{number.format(filteredTags.length)}件（{sortLabels[sortKey]}の大きい順）</p>
+          <div className="table-wrap">
+            <table className="tags">
+              <thead>
+                <tr>
+                  <th className="col-rank">順位</th>
+                  <th className="col-tag">タグ</th>
+                  {sortHeader('top100Per1000', '上位入り / 1,000作品', 'col-main')}
+                  {sortHeader('change', '前週比', 'col-change')}
+                  {sortHeader('totalWorks', '作品数')}
+                  {sortHeader('weeklyRanked', '今週ランクイン')}
+                  {sortHeader('rankingRate', 'ランクイン率')}
+                </tr>
+              </thead>
+              <tbody>
+                {filteredTags.slice(0, visibleCount).map((item, index) => (
+                  <tr key={item.tag}>
+                    <td className="col-rank">{index + 1}</td>
+                    <td className="col-tag">{item.tag}</td>
+                    <td className="col-main" data-l="上位入り / 1,000作品">{perThousand(item.top100Per1000)}</td>
+                    <td className={`col-change ${changeClass(item.change)}`} data-l="前週比">{item.change === null ? (previous ? '新登場' : '—') : signed(item.change)}</td>
+                    <td data-l="作品数">{number.format(item.totalWorks)}</td>
+                    <td data-l="今週ランクイン">{number.format(item.weeklyRanked)}</td>
+                    <td data-l="ランクイン率">{pct(item.rankingRate)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {filteredTags.length === 0 && <p className="empty">「{query}」を含むタグは見つかりませんでした。別の言葉でお試しください。</p>}
+          </div>
+          {visibleCount < filteredTags.length && (
+            <button type="button" className="more" onClick={() => setVisibleCount((count) => count + 50)}>
+              さらに50件を表示（残り{number.format(filteredTags.length - visibleCount)}件）<ArrowDown size={16} />
+            </button>
+          )}
+        </section>
+
+        <section className="block" aria-labelledby="method-title">
+          <div className="block-head"><h2 id="method-title">数字の意味</h2><p>順位そのものではなく、タグの規模に対する結果を見ています</p></div>
+          <dl className="defs">
+            {Object.entries(week.definitions).map(([title, definition]) => (
+              <div key={title}><dt>{title}</dt><dd>{definition}</dd></div>
+            ))}
+            <div><dt>前週比</dt><dd>上位入り / 1,000作品の、前の週との差</dd></div>
+          </dl>
+          <p className="caution"><strong>ご注意</strong>{week.caution}</p>
+        </section>
+      </main>
+
+      <footer className="footer">
+        <div className="wrap footer-inner">
+          <p>データ取得日：{week.dateLabel}　<a href="https://kakuyomu.jp/rankings/all/weekly" target="_blank" rel="noreferrer">出典：カクヨム 週間ランキング<ExternalLink size={13} /></a></p>
+          <p className="note">本ページはランキングをもとにした独自の集計です。カクヨム公式のランキング・評価ではありません。</p>
+        </div>
+      </footer>
+    </div>
+  );
+}
+
+createRoot(document.getElementById('root')!).render(<React.StrictMode><App /></React.StrictMode>);

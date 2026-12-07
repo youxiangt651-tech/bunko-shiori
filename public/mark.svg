@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="文庫の栞">
+  <rect width="128" height="128" rx="64" fill="#263a35"/>
+  <path d="M39 34c11-4 21-2 25 2 5-4 14-6 25-2v55c-11-4-20-2-25 2-5-4-14-6-25-2z" fill="none" stroke="#f0e7d3" stroke-width="4" stroke-linejoin="round"/>
+  <path d="M64 37v54" fill="none" stroke="#d7b98e" stroke-width="3"/>
+  <path d="M82 35v33l-8-6-8 6V38" fill="#b56b4c" stroke="#f0e7d3" stroke-width="2" stroke-linejoin="round"/>
+</svg>
