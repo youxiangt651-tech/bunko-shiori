@@ -36,6 +36,11 @@ const MIN_WORKS_DEFAULT = 100;
 // ①上位100入り数 ÷ 作品数（実力）と ②新作の上位100入り数 ÷ 作品数（勢い）を半分ずつ合わせる。
 // 作品数の少ないタグは数字が暴れやすいので、作品数 PRIOR_WORKS 作ぶんの「平均的な作品」を足して落ち着かせる。
 const PRIOR_WORKS = 300;
+// 穴場タグ：作品数が少ないのに上位入りが目立つタグ（偏差値ではならされてしまうものを拾う）
+const NICHE_MIN_WORKS = 30;
+const NICHE_MAX_WORKS = 300;
+const NICHE_MIN_HITS = 3;
+const isEventTag = (tag: string) => /カクヨムコン|コンテスト|賞$/.test(tag);
 const standardize = (xs: number[]) => {
   const mean = xs.reduce((a, b) => a + b, 0) / xs.length;
   const sd = Math.sqrt(xs.reduce((a, b) => a + (b - mean) ** 2, 0) / xs.length) || 1;
@@ -126,6 +131,14 @@ function App() {
     () => rows
       .filter((item) => item.change !== null && item.change > 0 && item.totalWorks >= MIN_WORKS_FOR_RISING)
       .sort((a, b) => (b.change ?? 0) - (a.change ?? 0))
+      .slice(0, 5),
+    [rows],
+  );
+
+  const niche = useMemo(
+    () => rows
+      .filter((item) => item.totalWorks >= NICHE_MIN_WORKS && item.totalWorks < NICHE_MAX_WORKS && item.genreTop100 >= NICHE_MIN_HITS && !isEventTag(item.tag))
+      .sort((a, b) => b.top100Per1000 - a.top100Per1000)
       .slice(0, 5),
     [rows],
   );
@@ -279,6 +292,26 @@ function App() {
           ) : (
             <p className="empty">{previous ? '今週は先週より伸びたタグがありませんでした。' : 'これが最初の集計週のため、比べる前週のデータがまだありません。来週の更新から表示されます。'}</p>
           )}
+        </section>
+
+        <section className="block" aria-labelledby="niche-title">
+          <div className="block-head">
+            <h2 id="niche-title">小さいけれど光っているタグ</h2>
+            <p>作品数{NICHE_MIN_WORKS}〜{NICHE_MAX_WORKS - 1}で、上位100入りが{NICHE_MIN_HITS}作以上あるタグを、上位入り / 1,000作品の多い順に。作品が少ないぶん数字は振れやすいので、「これから伸びるかも」の候補としてご覧ください（コンテスト用のタグは除いています）</p>
+          </div>
+          {niche.length > 0 ? (
+            <ol className="rising niche">
+              {niche.map((item, index) => (
+                <li key={item.tag}>
+                  <span className="rising-rank">{index + 1}</span>
+                  <span className="rising-tag">{item.tag}</span>
+                  <span className="niche-detail">{number.format(item.totalWorks)}作中 {number.format(item.genreTop100)}作が上位入り</span>
+                  <span className="niche-value">{perThousand(item.top100Per1000)}<small> / 1,000作品</small></span>
+                  <span className="rising-now">偏差値 {perThousand(item.score)}</span>
+                </li>
+              ))}
+            </ol>
+          ) : <p className="empty">今週は条件に合うタグがありませんでした。</p>}
         </section>
 
         <section className="block" id="all-tags" aria-labelledby="all-title">

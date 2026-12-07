@@ -231,3 +231,16 @@ h1,h2,h3{font-family:'Noto Serif JP',serif;font-weight:600;line-height:1.35;marg
   .tags td:nth-child(12),.tags td:nth-child(13){grid-row:6}
   .tags td.col-new::before{color:#6b5a8a!important}
 }
+.niche li{grid-template-columns:36px minmax(0,1.1fr) minmax(0,1.4fr) 150px 100px}
+.niche-detail{font-size:14px;color:var(--sub)}
+.niche-value{text-align:right;font-weight:700;font-size:18px;color:#8a5a12;font-variant-numeric:tabular-nums}
+.niche-value small{font-size:12px;font-weight:400;color:var(--sub)}
+@media (max-width:900px){.niche li{grid-template-columns:30px minmax(0,1fr) 130px 90px}.niche-detail{display:none}}
+@media (max-width:600px){
+  .niche li{grid-template-columns:26px minmax(0,1fr) auto}
+  .niche .rising-tag{grid-column:2;grid-row:1}
+  .niche-value{grid-column:3;grid-row:1}
+  .niche-detail{display:block;grid-column:2/4;grid-row:2;font-size:13px}
+  .niche .rising-now{grid-column:2/4;grid-row:3;text-align:left}
+}
+
