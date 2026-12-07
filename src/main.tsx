@@ -135,6 +135,9 @@ function App() {
   const [openGroup, setOpenGroup] = useState<string | null>(null);
   const [visibleCount, setVisibleCount] = useState(50);
   const [showSmall, setShowSmall] = useState(false);
+  // スマートフォンのカード：押したタグだけ詳細を開く
+  const [openRows, setOpenRows] = useState<Set<string>>(new Set());
+  const toggleRow = (tag: string) => setOpenRows((prev) => { const next = new Set(prev); if (next.has(tag)) next.delete(tag); else next.add(tag); return next; });
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -500,9 +503,9 @@ function App() {
               </thead>
               <tbody>
                 {filteredTags.slice(0, visibleCount).map((item, index) => (
-                  <tr key={item.tag}>
+                  <tr key={item.tag} className={openRows.has(item.tag) ? 'is-open' : ''} onClick={() => toggleRow(item.tag)}>
                     <td className="col-rank">{index + 1}</td>
-                    <td className="col-tag">{item.tag}</td>
+                    <td className="col-tag"><button type="button" className="row-toggle" aria-expanded={openRows.has(item.tag)} onClick={(event) => { event.stopPropagation(); toggleRow(item.tag); }}>{item.tag}<ChevronDown size={18} aria-hidden="true" className="row-chev" /></button></td>
                     <td className="col-big" aria-hidden="true"><strong>{formatters[sortKey](item)}</strong><small>{sortLabels[sortKey]}</small></td>
                     <td className="col-main" data-l="タグ偏差値">{cell('score', item, perThousand(item.score))}</td>
                     <td className={`col-change ${changeClass(item.change)}`} data-l="前週比">{item.change === null ? (previous ? '新登場' : '—') : signed(item.change)}</td>

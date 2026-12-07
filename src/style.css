@@ -292,3 +292,16 @@ h1,h2,h3{font-family:'Noto Serif JP',serif;font-weight:600;line-height:1.35;marg
 @media (max-width:600px){.tags td:nth-child(n+4) .v{min-width:0;padding:0 5px}}
 
 @media (max-width:600px){.tags td:nth-child(n+4){align-items:flex-start}.tags td:nth-child(n+4) .v{align-self:flex-start;line-height:1.6;flex:none}}
+/* スマートフォンでは各タグの詳細を畳む */
+.row-toggle{all:unset;cursor:text;font:inherit;color:inherit;overflow-wrap:anywhere}
+.row-chev{display:none}
+@media (max-width:600px){
+  .tags tbody tr{cursor:pointer}
+  .row-toggle{cursor:pointer;display:inline-flex;align-items:center;gap:6px;min-height:32px}
+  .row-toggle:focus-visible{outline:3px solid #6f9c8c;outline-offset:2px;border-radius:4px}
+  .row-chev{display:inline-block;color:var(--sub);flex:none;transition:transform .15s}
+  .tags tr.is-open .row-chev{transform:rotate(180deg)}
+  .tags tr:not(.is-open) td:nth-child(n+4){display:none}
+  .tags tr:not(.is-open) td.col-rank{grid-row:1}
+  .tags tr:not(.is-open){padding-block:10px}
+}
