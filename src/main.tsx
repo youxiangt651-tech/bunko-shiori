@@ -26,10 +26,39 @@ type Week = {
   tags: Tag[];
 };
 
-type Row = Tag & { change: number | null };
-type SortKey = 'top100Per1000' | 'change' | 'topReachRate' | 'newGenreTop100' | 'newWeeklyRanked' | 'newTopReachRate' | 'rankingRate' | 'weeklyRanked' | 'totalWorks';
+type Scored = Tag & { score: number };
+type Row = Scored & { change: number | null };
+type SortKey = 'score' | 'top100Per1000' | 'change' | 'topReachRate' | 'newGenreTop100' | 'newWeeklyRanked' | 'newTopReachRate' | 'rankingRate' | 'weeklyRanked' | 'totalWorks';
 const MIN_WORKS_FOR_RISING = 300;
 const MIN_WORKS_DEFAULT = 100;
+
+// タグ偏差値：全タグの平均を50、標準偏差を10とした点数。
+// ①上位100入り数 ÷ 作品数（実力）と ②新作の上位100入り数 ÷ 作品数（勢い）を半分ずつ合わせる。
+// 作品数の少ないタグは数字が暴れやすいので、作品数 PRIOR_WORKS 作ぶんの「平均的な作品」を足して落ち着かせる。
+const PRIOR_WORKS = 300;
+const standardize = (xs: number[]) => {
+  const mean = xs.reduce((a, b) => a + b, 0) / xs.length;
+  const sd = Math.sqrt(xs.reduce((a, b) => a + (b - mean) ** 2, 0) / xs.length) || 1;
+  return xs.map((x) => (x - mean) / sd);
+};
+const computeScores = (tags: Tag[]) => {
+  const map = new Map<string, number>();
+  if (tags.length === 0) return map;
+  const sum = (f: (t: Tag) => number) => tags.reduce((a, t) => a + f(t), 0);
+  const works = sum((t) => t.totalWorks) || 1;
+  const rate = (hits: number, total: number, avg: number) => Math.log((hits + PRIOR_WORKS * avg) / (total + PRIOR_WORKS));
+  const avgTop = sum((t) => t.genreTop100) / works;
+  const strength = standardize(tags.map((t) => rate(t.genreTop100, t.totalWorks, avgTop)));
+  const hasNew = tags.every((t) => typeof t.newGenreTop100 === 'number');
+  let combined = strength;
+  if (hasNew) {
+    const avgNew = sum((t) => t.newGenreTop100 ?? 0) / works;
+    const momentum = standardize(tags.map((t) => rate(t.newGenreTop100 ?? 0, t.totalWorks, avgNew)));
+    combined = strength.map((v, i) => (v + momentum[i]) / 2);
+  }
+  standardize(combined).forEach((z, i) => map.set(tags[i].tag, 50 + 10 * z));
+  return map;
+};
 // 公開ページのURL（Xで共有するリンク）。空のときは開いているページのURLを使う
 const SITE_URL = 'https://youxiangt651-tech.github.io/bunko-shiori/';
 const weekFromLocation = () => {
@@ -47,7 +76,7 @@ function App() {
   const [weeks, setWeeks] = useState<Week[]>([]);
   const [selected, setSelected] = useState('');
   const [query, setQuery] = useState('');
-  const [sortKey, setSortKey] = useState<SortKey>('top100Per1000');
+  const [sortKey, setSortKey] = useState<SortKey>('score');
   const [visibleCount, setVisibleCount] = useState(50);
   const [showSmall, setShowSmall] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -73,20 +102,25 @@ function App() {
   const weekIndex = week ? weeks.indexOf(week) : -1;
   const previous = weekIndex >= 0 ? weeks[weekIndex + 1] : undefined;
   const issueNumber = weekIndex >= 0 ? weeks.length - weekIndex : 1;
-  const leaders = useMemo(
-    () => [...(week?.recommendations ?? [])].sort((a, b) => b.top100Per1000 - a.top100Per1000).slice(0, 3),
-    [week],
+  const scores = useMemo(() => computeScores(week?.tags ?? []), [week]);
+  const prevScores = useMemo(() => computeScores(previous?.tags ?? []), [previous]);
+  const leaders = useMemo<Scored[]>(
+    () => (week?.recommendations ?? [])
+      .map((item) => ({ ...item, score: scores.get(item.tag) ?? 50 }))
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 3),
+    [week, scores],
   );
 
-  // 前週比：上位入り/1,000作品 の差（ポイント）。前週にないタグは null
+  // 前週比：タグ偏差値の差。前週にないタグは null
   const rows = useMemo<Row[]>(() => {
     if (!week) return [];
-    const before = new Map((previous?.tags ?? []).map((item) => [item.tag, item]));
     return week.tags.map((item) => {
-      const old = before.get(item.tag);
-      return { ...item, change: old ? item.top100Per1000 - old.top100Per1000 : null };
+      const score = scores.get(item.tag) ?? 50;
+      const old = prevScores.get(item.tag);
+      return { ...item, score, change: old === undefined ? null : score - old };
     });
-  }, [week, previous]);
+  }, [week, scores, prevScores]);
 
   const rising = useMemo(
     () => rows
@@ -119,9 +153,9 @@ function App() {
 
   const shareUrl = useMemo(() => {
     if (!week) return '';
-    const picks = leaders.map((item, index) => `${index + 1}. ${item.tag}（${perThousand(item.top100Per1000)}）`).join('\n');
+    const picks = leaders.map((item, index) => `${index + 1}. ${item.tag}（${perThousand(item.score)}）`).join('\n');
     const risingLine = rising[0] ? `\n急上昇：${rising[0].tag}（前週比${signed(rising[0].change ?? 0)}）` : '';
-    const text = `カクヨム タグトレンド｜${week.dateLabel}\n作品数あたりの上位入り 今週のおすすめ\n${picks}${risingLine}\n#カクヨム`;
+    const text = `カクヨム タグトレンド｜${week.dateLabel}\nタグ偏差値 今週のおすすめ\n${picks}${risingLine}\n#カクヨム`;
     const base = SITE_URL || window.location.href.split('#')[0];
     const url = `${base}#week-${week.date}`;
     return `https://x.com/intent/post?text=${encodeURIComponent(text)}&url=${encodeURIComponent(url)}`;
@@ -130,12 +164,13 @@ function App() {
   if (loading) return <main className="loading"><span className="brand-mark"><BookOpen size={20} /></span><p>データを読み込んでいます…</p></main>;
   if (!week) return <main className="loading"><h1>週次データがまだありません</h1><p>データファイルをご確認ください。</p></main>;
 
-  const leaderMax = Math.max(...leaders.map((item) => item.top100Per1000), 1);
+  const leaderMax = 80;
   const risingMax = Math.max(...rising.map((item) => item.change ?? 0), 1);
   const changeOf = (tag: string) => rows.find((item) => item.tag === tag)?.change ?? null;
   const sortLabels: Record<SortKey, string> = {
+    score: 'タグ偏差値',
     top100Per1000: '上位入り / 1,000作品',
-    change: '前週比',
+    change: '前週比（偏差値）',
     topReachRate: '上位到達率',
     newGenreTop100: '新作の上位100入り',
     newWeeklyRanked: '新作ランクイン',
@@ -143,6 +178,18 @@ function App() {
     rankingRate: 'ランクイン率',
     weeklyRanked: '今週ランクイン数',
     totalWorks: '作品数',
+  };
+  const formatters: Record<SortKey, (row: Row) => string> = {
+    score: (row) => perThousand(row.score),
+    top100Per1000: (row) => perThousand(row.top100Per1000),
+    change: (row) => (row.change === null ? '—' : signed(row.change)),
+    topReachRate: (row) => opt(row.topReachRate, pct),
+    newGenreTop100: (row) => opt(row.newGenreTop100, number.format),
+    newWeeklyRanked: (row) => opt(row.newWeeklyRanked, number.format),
+    newTopReachRate: (row) => (row.newWeeklyRanked === 0 ? '—' : opt(row.newTopReachRate, pct)),
+    rankingRate: (row) => pct(row.rankingRate),
+    weeklyRanked: (row) => number.format(row.weeklyRanked),
+    totalWorks: (row) => number.format(row.totalWorks),
   };
   const sortHeader = (key: SortKey, label: string, className = '') => (
     <th className={`${className} ${sortKey === key ? 'is-sorted' : ''}`} aria-sort={sortKey === key ? 'descending' : 'none'}>
@@ -174,10 +221,10 @@ function App() {
       <main id="top" className="wrap">
         <section className="intro">
           <p className="intro-date">{week.dateLabel} 集計<span>第{issueNumber}号</span></p>
-          <h1>今週、作品数のわりに<br className="br-mobile" />上位に入ったタグ</h1>
+          <h1>今週、勢いのある<br className="br-mobile" />タグはどれ？</h1>
           <div className="key-metric">
             <strong>この表の見かた</strong>
-            <p>主な数字は<b>「上位入り / 1,000作品」</b>です。そのタグの作品1,000作あたり、ジャンル別の週間ランキング100位以内に何作入ったかを表します。<b>大きいほど、作品数のわりに上位に入っています。</b></p>
+            <p>主な数字は<b>「タグ偏差値」</b>です。テストの偏差値と同じで、<b>50が全タグの平均、60なら上位およそ16%、70を超えれば上位2%ほどのトップクラス</b>です。作品数のわりにランキング上位へ入った割合（実力）と、新作が上位に入った割合（勢い）を半分ずつ合わせて出しています。</p>
           </div>
           <ul className="facts">
             <li><span>集計したタグ</span><strong>{number.format(week.tags.length)}</strong></li>
@@ -189,7 +236,7 @@ function App() {
         <section className="block" aria-labelledby="picks-title">
           <div className="block-head">
             <h2 id="picks-title">今週のおすすめタグ</h2>
-            <p>{week.recommendationRule}のタグから、上位入り / 1,000作品の多い順</p>
+            <p>{week.recommendationRule}のタグから、タグ偏差値の高い順</p>
           </div>
           <ol className="picks">
             {leaders.map((item, index) => {
@@ -198,12 +245,12 @@ function App() {
                 <li className={`pick ${index === 0 ? 'pick-first' : ''}`} key={item.tag}>
                   <div className="pick-top"><span className="pick-rank">{index + 1}位</span>{change !== null && <span className={`chip ${changeClass(change)}`}>前週比 {signed(change)}</span>}</div>
                   <h3>{item.tag}</h3>
-                  <p className="pick-value"><strong>{perThousand(item.top100Per1000)}</strong><span>上位入り / 1,000作品</span></p>
-                  <div className="bar" aria-hidden="true"><i style={{ width: `${(item.top100Per1000 / leaderMax) * 100}%` }} /></div>
+                  <p className="pick-value"><strong>{perThousand(item.score)}</strong><span>タグ偏差値</span></p>
+                  <div className="bar" aria-hidden="true"><i style={{ width: `${Math.min(100, Math.max(0, ((item.score - 30) / (leaderMax - 30)) * 100))}%` }} /></div>
                   <dl className="pick-stats">
                     <div><dt>作品数</dt><dd>{number.format(item.totalWorks)}</dd></div>
                     <div><dt>上位100入り</dt><dd>{number.format(item.genreTop100)}</dd></div>
-                    <div><dt>ランクイン率</dt><dd>{pct(item.rankingRate)}</dd></div>
+                    <div><dt>/1,000作品</dt><dd>{perThousand(item.top100Per1000)}</dd></div>
                     {item.newGenreTop100 !== undefined && <div><dt>うち新作</dt><dd>{number.format(item.newGenreTop100)}</dd></div>}
                   </dl>
                 </li>
@@ -215,7 +262,7 @@ function App() {
         <section className="block" aria-labelledby="rising-title">
           <div className="block-head">
             <h2 id="rising-title">先週から伸びたタグ</h2>
-            <p>{previous ? `${previous.dateLabel}と比べて、上位入り / 1,000作品が増えたタグ（作品数${MIN_WORKS_FOR_RISING}以上）` : '前週のデータが入ると表示されます'}</p>
+            <p>{previous ? `${previous.dateLabel}と比べて、タグ偏差値が上がったタグ（作品数${MIN_WORKS_FOR_RISING}以上）` : '前週のデータが入ると表示されます'}</p>
           </div>
           {previous && rising.length > 0 ? (
             <ol className="rising">
@@ -225,7 +272,7 @@ function App() {
                   <span className="rising-tag">{item.tag}</span>
                   <span className="rising-bar" aria-hidden="true"><i style={{ width: `${((item.change ?? 0) / risingMax) * 100}%` }} /></span>
                   <span className="rising-change"><TrendingUp size={16} aria-hidden="true" />{signed(item.change ?? 0)}</span>
-                  <span className="rising-now">今週 {perThousand(item.top100Per1000)}</span>
+                  <span className="rising-now">今週 {perThousand(item.score)}</span>
                 </li>
               ))}
             </ol>
@@ -264,8 +311,10 @@ function App() {
                 <tr>
                   <th className="col-rank">順位</th>
                   <th className="col-tag">タグ</th>
-                  {sortHeader('top100Per1000', '上位入り / 1,000作品', 'col-main')}
+                  <th className="col-big" aria-hidden="true" />
+                  {sortHeader('score', 'タグ偏差値', 'col-main')}
                   {sortHeader('change', '前週比', 'col-change')}
+                  {sortHeader('top100Per1000', '上位入り / 1,000作品')}
                   {sortHeader('totalWorks', '作品数')}
                   {sortHeader('weeklyRanked', '今週ランクイン')}
                   {sortHeader('rankingRate', 'ランクイン率')}
@@ -280,8 +329,10 @@ function App() {
                   <tr key={item.tag}>
                     <td className="col-rank">{index + 1}</td>
                     <td className="col-tag">{item.tag}</td>
-                    <td className="col-main" data-l="上位入り / 1,000作品">{perThousand(item.top100Per1000)}</td>
+                    <td className="col-big" aria-hidden="true"><strong>{formatters[sortKey](item)}</strong><small>{sortLabels[sortKey]}</small></td>
+                    <td className="col-main" data-l="タグ偏差値">{perThousand(item.score)}</td>
                     <td className={`col-change ${changeClass(item.change)}`} data-l="前週比">{item.change === null ? (previous ? '新登場' : '—') : signed(item.change)}</td>
+                    <td data-l="上位入り / 1,000作品">{perThousand(item.top100Per1000)}</td>
                     <td data-l="作品数">{number.format(item.totalWorks)}</td>
                     <td data-l="今週ランクイン">{number.format(item.weeklyRanked)}</td>
                     <td data-l="ランクイン率">{pct(item.rankingRate)}</td>
@@ -308,7 +359,8 @@ function App() {
             {Object.entries(week.definitions).map(([title, definition]) => (
               <div key={title}><dt>{title}</dt><dd>{definition}</dd></div>
             ))}
-            <div><dt>前週比</dt><dd>上位入り / 1,000作品の、前の週との差</dd></div>
+            <div><dt>タグ偏差値</dt><dd>「上位100入り数 ÷ 作品数」と「新作の上位100入り数 ÷ 作品数」を、全タグの中での位置に直して半分ずつ合わせ、平均50・標準偏差10の点数にしたもの。作品数の少ないタグは数字が大きく振れやすいため、{PRIOR_WORKS}作ぶんの平均的な作品を足してならしています</dd></div>
+            <div><dt>前週比</dt><dd>タグ偏差値の、前の週との差</dd></div>
           </dl>
           <p className="caution"><strong>ご注意</strong>{week.caution}</p>
         </section>
