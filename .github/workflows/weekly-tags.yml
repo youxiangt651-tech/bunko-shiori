@@ -1,0 +1,43 @@
+name: weekly-tags
+on:
+  schedule:
+    - cron: '23 15 * * 0'   # 毎週月曜 日本時間 0:23
+  workflow_dispatch:        # 手動でも実行できる
+permissions:
+  contents: write
+  actions: write
+concurrency:
+  group: kakuyomu-fetch
+  cancel-in-progress: false
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      # 新作の一覧（作品ごとの生データ）はリポジトリに入れず、Actions のキャッシュに置く。
+      # キャッシュが消えていても、スクリプトが30日分を取り直すので動作は変わらない。
+      - uses: actions/cache/restore@v4
+        with:
+          path: data/new_works.json.gz
+          key: new-works-${{ github.run_id }}
+          restore-keys: new-works-
+      - run: python scripts/weekly.py
+      - uses: actions/cache/save@v4
+        if: success()
+        with:
+          path: data/new_works.json.gz
+          key: new-works-${{ github.run_id }}
+      - run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          git add public/data/weeks.json     # 公開するのはタグごとの集計だけ
+          git commit -m "weekly tags $(TZ=Asia/Tokyo date +%F)" || exit 0
+          git pull --rebase
+          git push
+      - run: gh workflow run deploy.yml --ref main   # サイトを公開し直す
+        env:
+          GH_TOKEN: ${{ github.token }}

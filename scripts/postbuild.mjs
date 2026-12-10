@@ -8,7 +8,8 @@ const dist = new URL('../dist/', import.meta.url);
 const html = readFileSync(new URL('index.html', dist), 'utf8');
 const weeks = JSON.parse(readFileSync(new URL('data/weeks.json', dist), 'utf8')).sort((a, b) => b.date.localeCompare(a.date));
 const images = readdirSync(dist).filter((f) => /^ogp-\d{4}-\d{2}-\d{2}\.png$/.test(f)).sort().reverse();
-const imageFor = (date) => (images.includes(`ogp-${date}.png`) ? `ogp-${date}.png` : images.find((f) => f.slice(4, 14) <= date) ?? images[0]);
+// その週専用の画像がなければ、数字の入っていない共通画像を使う（前の週の上位3つを出さないため）
+const imageFor = (date) => (images.includes(`ogp-${date}.png`) ? `ogp-${date}.png` : 'ogp-default.png');
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
 
 const setHead = (src, { title, url, image, base }) => {
@@ -25,7 +26,7 @@ const setHead = (src, { title, url, image, base }) => {
 };
 
 const latest = weeks[0];
-if (latest && images.length) {
+if (latest) {
   writeFileSync(new URL('index.html', dist), setHead(html, { title: 'カクヨム タグトレンド｜文庫の栞', url: SITE, image: imageFor(latest.date) }));
 }
 for (const w of weeks) {
@@ -34,7 +35,7 @@ for (const w of weeks) {
   writeFileSync(new URL('index.html', dir), setHead(html, {
     title: `カクヨム タグトレンド ${w.dateLabel}集計｜文庫の栞`,
     url: `${SITE}w/${w.date}/`,
-    image: imageFor(w.date) ?? 'mark.svg',
+    image: imageFor(w.date),
     base: '../../',
   }));
 }
