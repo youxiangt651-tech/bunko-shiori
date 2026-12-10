@@ -19,7 +19,9 @@ type Tag = {
   expectedRatio?: number;
   newHitRate?: number;
 };
+type UpdateCell = { n: number; top: number; exp: number };
 type Week = {
+  updateTimes?: { hours: UpdateCell[]; weekdays: UpdateCell[] };
   date: string;
   dateLabel: string;
   source?: string;
@@ -132,6 +134,7 @@ function App() {
   const [weeks, setWeeks] = useState<Week[]>([]);
   const [selected, setSelected] = useState('');
   const [missingWeek, setMissingWeek] = useState<string | null>(null);
+  const [utPick, setUtPick] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [sortKey, setSortKey] = useState<SortKey>('score');
   const [sortDir, setSortDir] = useState<'desc' | 'asc'>('desc');
@@ -434,6 +437,55 @@ function App() {
               ))}
             </ol>
           ) : <p className="empty">今週は条件に合うタグがありませんでした。</p>}
+        </section>
+
+        <section className="block" aria-labelledby="update-title">
+          <div className="block-head">
+            <div className="head-row"><h2 id="update-title">更新した時間帯と上位入り</h2></div>
+            <p>この1週間に更新されたランクイン作品を、最後に話を公開した曜日・時刻（日本時間）で分けました。棒の高さは「上位入りの期待比」で、1.0（点線）より高いほど、その時間帯に更新した作品が見込みより上位に入っています</p>
+          </div>
+          {week.updateTimes ? (() => {
+            const ratio = (c: UpdateCell) => (c.exp > 0 ? c.top / c.exp : 0);
+            const cells = [...week.updateTimes.hours, ...week.updateTimes.weekdays];
+            const max = Math.max(2, ...cells.map(ratio));
+            const bars = (list: UpdateCell[], label: (i: number) => string, showLabel: (i: number) => boolean, cls: string) => (
+              <div className={`ut-chart ${cls}`} style={{ ['--one' as string]: `${(1 / max) * 100}%` }}>
+                {list.map((c, i) => {
+                  const v = ratio(c);
+                  return (
+                    <button type="button" className={`ut-col ${utPick === `${cls}-${i}` ? 'is-picked' : ''}`} key={i} onClick={() => setUtPick(`${cls}-${i}`)} aria-label={`${label(i)}の詳細`} title={`${label(i)}：${number.format(c.n)}作品・上位100入り${c.top}作（見込み${c.exp.toFixed(1)}）・期待比${v.toFixed(2)}`}>
+                      <div className="ut-bar-area"><i className={v >= 1 ? 'ut-up' : 'ut-down'} style={{ height: `${Math.min(100, (v / max) * 100)}%` }} /></div>
+                      <span className="ut-label">{showLabel(i) ? label(i) : ''}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            );
+            const days = ['月', '火', '水', '木', '金', '土', '日'];
+            const picked = (() => {
+              if (!utPick || !week.updateTimes) return null;
+              const [kind, idx] = [utPick.split('-').slice(0, -1).join('-'), Number(utPick.split('-').pop())];
+              const c = (kind === 'ut-hours' ? week.updateTimes.hours : week.updateTimes.weekdays)[idx];
+              if (!c) return null;
+              const name = kind === 'ut-hours' ? `${idx}時台` : `${days[idx]}曜`;
+              return `${name}：${number.format(c.n)}作品のうち上位100入り${c.top}作（見込み${c.exp.toFixed(1)}作）・期待比${ratio(c).toFixed(2)}`;
+            })();
+            const best = (list: UpdateCell[], label: (i: number) => string) => {
+              const ok = list.map((c, i) => ({ c, i })).filter(({ c }) => c.n >= 100).sort((a, b) => ratio(b.c) - ratio(a.c))[0];
+              return ok ? `${label(ok.i)}（期待比${ratio(ok.c).toFixed(2)}・${number.format(ok.c.n)}作品）` : '—';
+            };
+            return (
+              <div className="ut">
+                <p className="ut-summary">いちばん高かった時間帯：<b>{best(week.updateTimes.hours, (i) => `${i}時台`)}</b>　曜日：<b>{best(week.updateTimes.weekdays, (i) => `${days[i]}曜`)}</b><small>（100作品以上ある中で）</small></p>
+                <h3 className="ut-title">時刻別（0〜23時）</h3>
+                {bars(week.updateTimes.hours, (i) => `${i}時`, (i) => i % 3 === 0, 'ut-hours')}
+                <h3 className="ut-title">曜日別</h3>
+                {bars(week.updateTimes.weekdays, (i) => days[i], () => true, 'ut-days')}
+                <p className="ut-picked" aria-live="polite">{picked ?? '棒を押すと、その時間帯の作品数と上位入り数が出ます。'}</p>
+                <p className="ut-note">※その時間に更新すれば上位に入れる、という意味ではありません。上位の作品がいつ更新しているか、という「見方のひとつ」としてどうぞ。作品が少ない時間帯は数字が大きく振れます。</p>
+              </div>
+            );
+          })() : <p className="empty">更新時刻の集計は、次の週の更新から表示されます。</p>}
         </section>
 
         <section className="block" id="all-tags" aria-labelledby="all-title">

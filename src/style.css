@@ -307,3 +307,26 @@ h1,h2,h3{font-family:'Noto Serif JP',serif;font-weight:600;line-height:1.35;marg
 }
 .week-notice{margin:16px 0 0;background:#fbf1e3;border:1px solid #ecd6b5;border-radius:10px;padding:12px 16px;font-size:15px;display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center}
 .week-notice button{margin-left:auto;border:1px solid var(--line-strong);background:#fff;border-radius:8px;min-height:36px;padding:0 12px;cursor:pointer}
+
+/* 更新時間帯のグラフ */
+.ut{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px 18px}
+.ut-summary{margin:0 0 6px;font-size:15px}
+.ut-summary small{color:var(--sub);font-size:13px;margin-left:4px}
+.ut-title{font-family:'Noto Sans JP',sans-serif;font-size:14px;color:var(--sub);margin:14px 0 6px;font-weight:600}
+.ut-chart{position:relative;display:grid;gap:3px;align-items:end}
+.ut-hours{grid-template-columns:repeat(24,minmax(0,1fr))}
+.ut-days{grid-template-columns:repeat(7,minmax(0,1fr));gap:8px}
+
+.ut-col{display:flex;flex-direction:column;align-items:stretch;min-width:0}
+.ut-bar-area{position:relative;height:140px;display:flex;align-items:flex-end;background:linear-gradient(to top,transparent calc(var(--one) - 1px),rgba(28,42,38,.35) calc(var(--one) - 1px),rgba(28,42,38,.35) var(--one),transparent var(--one))}
+.ut-bar-area i{display:block;width:100%;border-radius:3px 3px 0 0;min-height:2px}
+.ut-up{background:rgba(214,96,77,.75)}
+.ut-down{background:rgba(67,147,195,.6)}
+.ut-label{height:20px;font-size:12px;color:var(--sub);text-align:center;line-height:20px;white-space:nowrap;overflow:visible}
+.ut-days .ut-bar-area{height:110px}
+.ut-note{margin:12px 0 0;font-size:13px;color:var(--sub)}
+.ut-col{all:unset;box-sizing:border-box;display:flex;flex-direction:column;min-width:0;cursor:pointer}
+.ut-col:focus-visible{outline:2px solid #6f9c8c;outline-offset:1px}
+.ut-col.is-picked .ut-bar-area i{outline:2px solid var(--ink);outline-offset:-2px}
+.ut-picked{margin:10px 0 0;font-size:14px;background:var(--green-soft);border-radius:8px;padding:8px 12px;min-height:38px}
+

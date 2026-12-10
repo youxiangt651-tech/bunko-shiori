@@ -142,6 +142,27 @@ for w in ranked:
             nwr[t] += 1
             ntop[t] += w['rank'] <= 100
 new30 = Counter(t for w in db.values() for t in set(w['tags']))
+
+# 更新時刻の集計：この1週間に更新されたランクイン作品を、最終更新の曜日・時間（日本時間）で分ける
+# n＝作品数、top＝ジャンル別上位100入り数、exp＝ジャンルの入りやすさから見込まれる上位100入り数
+upd_hours = [{'n': 0, 'top': 0, 'exp': 0.0} for _ in range(24)]
+upd_days = [{'n': 0, 'top': 0, 'exp': 0.0} for _ in range(7)]   # 0＝月曜
+for w in ranked:
+    ts = w.get('lastEpisodePublishedAt')
+    if not ts:
+        continue
+    try:
+        t = datetime.fromisoformat(ts.replace('Z', '+00:00')).astimezone(JST)
+    except ValueError:
+        continue
+    if not (now - timedelta(days=7) <= t <= now):
+        continue
+    for cell in (upd_hours[t.hour], upd_days[t.weekday()]):
+        cell['n'] += 1
+        cell['top'] += w['rank'] <= 100
+        cell['exp'] += 100 / gsize[w['genre']]
+for cell in upd_hours + upd_days:
+    cell['exp'] = round(cell['exp'], 3)
 entry = {
     'date': date,
     'dateLabel': f'{now.year}年{now.month}月{now.day}日',
@@ -149,6 +170,7 @@ entry = {
               '公開日順の検索結果（公開から30日以内の作品） https://kakuyomu.jp/rankings/all/weekly',
     'caution': '本ページはカクヨムの公開ページをもとにした独自の集計で、公式のランキング・評価ではありません。'
                '「新作」は公開から30日以内の作品です。作品数の少ないタグは数字が大きく振れやすくなります。',
+    'updateTimes': {'hours': upd_hours, 'weekdays': upd_days},
     'tags': [{'tag': t, 'totalWorks': n, 'weeklyRanked': wr[t], 'genreTop100': top[t],
               'newWeeklyRanked': nwr[t], 'newGenreTop100': ntop[t],
               'expectedTop100': round(exp[t], 3), 'newWorks30d': new30[t]}
