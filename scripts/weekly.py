@@ -15,6 +15,28 @@ GENRES = ['fantasy', 'action', 'sf', 'love_story', 'romance', 'drama',
 NEW_GENRES = GENRES + ['fan_fiction']
 TEST = os.environ.get('TEST') == '1'          # 動作確認用（取得量を大きく減らす）
 
+# --- 安全装置：カクヨムの robots.txt（機械向けの立ち入り案内）を毎回確かめる ---
+# 読みに行くページが「立ち入り禁止」になっていたら、何も取得せずに終了する。
+# 待ち時間の指定（Crawl-delay）が WAIT より長ければ、そちらに合わせる。
+import urllib.error, urllib.request, urllib.robotparser
+_rp = urllib.robotparser.RobotFileParser()
+try:
+    _req = urllib.request.Request('https://kakuyomu.jp/robots.txt', headers={'User-Agent': UA})
+    with urllib.request.urlopen(_req, timeout=30) as _r:
+        _rp.parse(_r.read().decode('utf-8', 'ignore').splitlines())
+except urllib.error.HTTPError as e:
+    if e.code != 404:   # 404（robots.txt が無い）は制限なし。それ以外は念のため止める
+        raise SystemExit(f'robots.txt を確認できなかったので、念のため取得せずに終了します ({e})')
+    _rp.parse([])
+except Exception as e:
+    raise SystemExit(f'robots.txt を確認できなかったので、念のため取得せずに終了します ({e})')
+for _path in ['/rankings/fantasy/weekly', '/search', '/tags/test']:
+    if not _rp.can_fetch(UA, 'https://kakuyomu.jp' + _path):
+        raise SystemExit(f'robots.txt で {_path} が立ち入り禁止になったので、取得せずに終了します')
+WAIT = max(WAIT, _rp.crawl_delay(UA) or 0)
+# --- ここまで ---
+
+
 WEEKS = 'public/data/weeks.json'
 NEW_DB = 'data/new_works.json.gz'
 JST = timezone(timedelta(hours=9))
