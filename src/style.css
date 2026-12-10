@@ -329,4 +329,22 @@ h1,h2,h3{font-family:'Noto Serif JP',serif;font-weight:600;line-height:1.35;marg
 .ut-col:focus-visible{outline:2px solid #6f9c8c;outline-offset:1px}
 .ut-col.is-picked .ut-bar-area i{outline:2px solid var(--ink);outline-offset:-2px}
 .ut-picked{margin:10px 0 0;font-size:14px;background:var(--green-soft);border-radius:8px;padding:8px 12px;min-height:38px}
+/* 章の開け閉め */
+.sec-toggle{all:unset;box-sizing:border-box;display:inline-flex;align-items:center;gap:8px;cursor:pointer;min-height:44px;font:inherit;color:inherit}
+.sec-toggle:focus-visible{outline:3px solid #6f9c8c;outline-offset:2px;border-radius:6px}
+.sec-chev{color:var(--sub);flex:none;transition:transform .15s}
+.sec.is-open .sec-chev{transform:rotate(180deg)}
+.sec-teaser{display:block;font-family:'Noto Sans JP',sans-serif;font-size:14px;font-weight:500;color:var(--sub);margin-top:2px;line-height:1.5}
+.sec.is-closed > :not(.block-head){display:none}
+.sec.is-closed .block-head > p,.sec.is-closed .section-share{display:none}
+.sec.is-closed .block-head{margin-bottom:0}
+@media (max-width:600px){
+  .sec{padding-top:0;border-top:1px solid var(--line)}
+  .sec .block-head{padding-top:14px}
+  .sec.is-closed{padding-bottom:12px}
+  .sec.is-open{padding-bottom:24px}
+  .sec .head-row{align-items:flex-start}
+  .sec-toggle{width:100%;justify-content:space-between}
+  .sec h2{flex:1 1 100%}
+}
 

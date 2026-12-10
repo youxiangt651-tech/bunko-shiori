@@ -135,6 +135,15 @@ function App() {
   const [selected, setSelected] = useState('');
   const [missingWeek, setMissingWeek] = useState<string | null>(null);
   const [utPick, setUtPick] = useState<string | null>(null);
+  // 章の開け閉め：スマートフォンでは最初は全部たたむ（見出しの横に中身のひと言を出す）
+  const [openSecs, setOpenSecs] = useState<Set<string>>(() => {
+    const all = ['picks', 'rising', 'niche', 'update', 'all', 'guide'];
+    let narrow = false;
+    try { narrow = window.matchMedia('(max-width: 600px)').matches; } catch { /* 広い画面として扱う */ }
+    return new Set(narrow ? [] : all);
+  });
+  const toggleSec = (key: string) => setOpenSecs((prev) => { const next = new Set(prev); if (next.has(key)) next.delete(key); else next.add(key); return next; });
+  const openSec = (key: string) => setOpenSecs((prev) => new Set(prev).add(key));
   const [query, setQuery] = useState('');
   const [sortKey, setSortKey] = useState<SortKey>('score');
   const [sortDir, setSortDir] = useState<'desc' | 'asc'>('desc');
@@ -336,6 +345,23 @@ function App() {
     </th>
   );
 
+  const secClass = (key: string) => `block sec ${openSecs.has(key) ? 'is-open' : 'is-closed'}`;
+  const secTitle = (key: string, id: string, title: string, teaser: string) => (
+    <h2 id={id}>
+      <button type="button" className="sec-toggle" aria-expanded={openSecs.has(key)} onClick={() => toggleSec(key)}>
+        <span className="sec-name">{title}</span>
+        <ChevronDown size={20} aria-hidden="true" className="sec-chev" />
+      </button>
+      {!openSecs.has(key) && teaser && <span className="sec-teaser">{teaser}</span>}
+    </h2>
+  );
+  const bestHour = (() => {
+    const hs = week.updateTimes?.hours;
+    if (!hs) return '';
+    const ok = hs.map((c, i) => ({ c, i })).filter(({ c }) => c.n >= 100 && c.exp > 0).sort((a, b) => b.c.top / b.c.exp - a.c.top / a.c.exp)[0];
+    return ok ? `いちばん高いのは${ok.i}時台` : '';
+  })();
+
   return (
     <div className="page">
       <header className="topbar">
@@ -368,12 +394,12 @@ function App() {
             <li><span>集計したタグ</span><strong>{number.format(week.tags.length)}</strong></li>
             <li><span>比べた週</span><strong className="facts-text">{previous ? previous.dateLabel : 'なし（初回）'}</strong></li>
           </ul>
-          <p className="intro-help"><a href="#guide">数字の見かたはページの最後にあります ↓</a></p>
+          <p className="intro-help"><a href="#guide" onClick={() => openSec('guide')}>数字の見かたはページの最後にあります ↓</a></p>
         </section>
 
-        <section className="block" aria-labelledby="picks-title">
+        <section className={secClass('picks')} aria-labelledby="picks-title">
           <div className="block-head">
-            <div className="head-row"><h2 id="picks-title">今週のおすすめタグ</h2>{shareButton(shareLinks.picks)}</div>
+            <div className="head-row">{secTitle('picks', 'picks-title', '今週のおすすめタグ', leaders.map((item) => item.tag).join('・'))}{shareButton(shareLinks.picks)}</div>
             <p>作品数{PICK_MIN_WORKS}以上のタグから、タグ偏差値の高い順に3つ</p>
           </div>
           <ol className="picks">
@@ -397,9 +423,9 @@ function App() {
           </ol>
         </section>
 
-        <section className="block" aria-labelledby="rising-title">
+        <section className={secClass('rising')} aria-labelledby="rising-title">
           <div className="block-head">
-            <div className="head-row"><h2 id="rising-title">先週から伸びたタグ</h2>{shareButton(shareLinks.rising)}</div>
+            <div className="head-row">{secTitle('rising', 'rising-title', '先週から伸びたタグ', previous ? (rising.length ? rising.slice(0, 3).map((item) => item.tag).join('・') : 'なし') : '来週の更新から')}{shareButton(shareLinks.rising)}</div>
             <p>{previous ? `${previous.dateLabel}と比べて、タグ偏差値が上がったタグ（作品数${MIN_WORKS_FOR_RISING}以上）` : '前週のデータが入ると表示されます'}</p>
           </div>
           {previous && rising.length > 0 ? (
@@ -419,9 +445,9 @@ function App() {
           )}
         </section>
 
-        <section className="block" aria-labelledby="niche-title">
+        <section className={secClass('niche')} aria-labelledby="niche-title">
           <div className="block-head">
-            <div className="head-row"><h2 id="niche-title">小さいけれど光っているタグ</h2>{shareButton(shareLinks.niche)}</div>
+            <div className="head-row">{secTitle('niche', 'niche-title', '小さいけれど光っているタグ', niche.slice(0, 3).map((item) => item.tag).join('・'))}{shareButton(shareLinks.niche)}</div>
             <p>作品数{NICHE_MIN_WORKS}〜{NICHE_MAX_WORKS - 1}で、上位100入りが{NICHE_MIN_HITS}作以上あるタグを、上位入り / 1,000作品の多い順に。作品が少ないぶん数字は振れやすいので、「これから伸びるかも」の候補としてご覧ください（コンテスト用のタグは除いています）</p>
           </div>
           {niche.length > 0 ? (
@@ -439,9 +465,9 @@ function App() {
           ) : <p className="empty">今週は条件に合うタグがありませんでした。</p>}
         </section>
 
-        <section className="block" aria-labelledby="update-title">
+        <section className={secClass('update')} aria-labelledby="update-title">
           <div className="block-head">
-            <div className="head-row"><h2 id="update-title">更新した時間帯と上位入り</h2></div>
+            <div className="head-row">{secTitle('update', 'update-title', '更新した時間帯と上位入り', week.updateTimes ? bestHour : '来週の更新から')}</div>
             <p>この1週間に更新されたランクイン作品を、最後に話を公開した曜日・時刻（日本時間）で分けました。棒の高さは「上位入りの期待比」で、1.0（点線）より高いほど、その時間帯に更新した作品が見込みより上位に入っています</p>
           </div>
           {week.updateTimes ? (() => {
@@ -488,9 +514,9 @@ function App() {
           })() : <p className="empty">更新時刻の集計は、次の週の更新から表示されます。</p>}
         </section>
 
-        <section className="block" id="all-tags" aria-labelledby="all-title">
+        <section className={secClass('all')} id="all-tags" aria-labelledby="all-title">
           <div className="block-head">
-            <h2 id="all-title">すべてのタグ</h2>
+            {secTitle('all', 'all-title', 'すべてのタグ', `${number.format(rows.length)}タグを並べ替え・検索`)}
             <p>下のボタンか、表の見出しを押すと並べ替えられます</p>
           </div>
           <div className="toolbar">
@@ -599,8 +625,8 @@ function App() {
           )}
         </section>
 
-        <section className="block" id="guide" aria-labelledby="guide-title">
-          <div className="block-head"><h2 id="guide-title">数字の見かた</h2><p>順位そのものではなく、タグの規模に対してどれだけ上位に入ったかを見ています</p></div>
+        <section className={secClass('guide')} id="guide" aria-labelledby="guide-title">
+          <div className="block-head">{secTitle('guide', 'guide-title', '数字の見かた', 'タグ偏差値などの意味')}<p>順位そのものではなく、タグの規模に対してどれだけ上位に入ったかを見ています</p></div>
           <div className="key-metric">
             <strong>いちばん大事な数字：タグ偏差値</strong>
             <p>{descOf('score')}</p>
