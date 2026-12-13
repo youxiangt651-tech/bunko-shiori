@@ -38,6 +38,16 @@ jobs:
           git commit -m "weekly tags $(TZ=Asia/Tokyo date +%F)" || exit 0
           git pull --rebase
           git push
-      - run: gh workflow run deploy.yml --ref main   # サイトを公開し直す
+      # 公開は月曜朝の定時（deploy.yml の 4:50）に任せる。
+      # ただし集計が長引いて定時を過ぎてしまったときは、ここですぐ公開する。
+      - run: |
+          dow=$(TZ=Asia/Tokyo date +%u)   # 1＝月曜
+          hm=$(TZ=Asia/Tokyo date +%H%M)
+          if [ "$dow" = 1 ] && [ "$hm" -lt 0450 ]; then
+            echo "月曜 4:50 の定時に公開されます"
+          else
+            echo "定時を過ぎている（または手動実行）ので、いま公開します"
+            gh workflow run deploy.yml --ref main
+          fi
         env:
           GH_TOKEN: ${{ github.token }}

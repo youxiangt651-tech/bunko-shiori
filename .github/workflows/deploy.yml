@@ -2,6 +2,8 @@ name: Deploy to GitHub Pages
 on:
   push:
     branches: [main]
+  schedule:
+    - cron: '50 19 * * 0'   # 毎週月曜 日本時間 4:50 に公開し直す（GitHubの混み具合で数十分遅れることがある）
   workflow_dispatch:
 permissions:
   contents: read
