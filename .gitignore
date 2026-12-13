@@ -3,4 +3,4 @@ dist
 __pycache__
 *.xlsx
 # 作品ごとの生データは公開リポジトリに入れない（週の集計 public/data/weeks.json だけを公開）
-data/
+/data/
