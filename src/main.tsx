@@ -150,6 +150,8 @@ function RatioChart({ groups, height, picked, onPick, label, refLine = 1 }: { gr
   const ticks: number[] = [];
   for (let t = 0; t <= top + 1e-9; t += step) ticks.push(Number(t.toFixed(2)));
   const pos = (v: number) => `${(v / top) * 100}%`;
+  // どの曜日も棒の幅をそろえ、データのある棒だけを、ラベルの真上に寄せて並べる
+  const slots = Math.max(1, ...groups.map((g) => g.bars.length));
   const fmt = (t: number) => (isRatio ? (step < 0.5 ? t.toFixed(2).replace(/0$/, '') : t.toFixed(1)).replace(/\.0+$/, '') : number.format(t));
   return (
     <div className={`rc ${isRatio ? '' : 'is-count'}`} style={{ ['--h' as string]: `${height}px` }} role="group" aria-label={label}>
@@ -161,9 +163,9 @@ function RatioChart({ groups, height, picked, onPick, label, refLine = 1 }: { gr
         <div className="rc-cols" style={{ gridTemplateColumns: `repeat(${groups.length}, minmax(0, 1fr))` }}>
           {groups.map((g) => (
             <div className="rc-group" key={g.label}>
-              {g.bars.map((b) => (
+              {g.bars.filter((b) => b.value !== null).map((b) => (
                 <button type="button" key={b.key} className={`rc-bar ${b.partial ? 'is-partial' : ''} ${picked === b.key ? 'is-picked' : ''}`}
-                  disabled={b.value === null} onClick={() => onPick(b.key)} aria-label={b.detail}>
+                  style={{ width: `${100 / slots}%` }} onClick={() => onPick(b.key)} aria-label={b.detail}>
                   {b.value !== null && <i style={{ height: pos(Math.min(b.value, top)), backgroundColor: b.color }} />}
                 </button>
               ))}

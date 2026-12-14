@@ -346,8 +346,8 @@ h1,h2,h3{font-family:'Noto Serif JP',serif;font-weight:600;line-height:1.35;marg
 .rc-grid{position:absolute;left:0;right:0;height:0;border-top:1px solid #ebe5d9}
 .rc-grid.is-base{border-top:1px solid var(--line-strong)}
 .rc-cols{position:absolute;inset:0;display:grid;column-gap:8px}
-.rc-group{display:flex;align-items:flex-end;gap:2px;height:100%;min-width:0}
-.rc-bar{all:unset;box-sizing:border-box;flex:1 1 0;height:100%;display:flex;align-items:flex-end;min-width:0;cursor:pointer}
+.rc-group{display:flex;align-items:flex-end;justify-content:center;gap:0;height:100%;min-width:0}
+.rc-bar{all:unset;box-sizing:border-box;flex:none;height:100%;display:flex;align-items:flex-end;min-width:0;cursor:pointer}
 .rc-bar:disabled{cursor:default}
 .rc-bar i{display:block;width:100%;border-radius:2px 2px 0 0}
 .rc-bar.is-partial i{background-image:repeating-linear-gradient(45deg,rgba(255,255,255,.6) 0 3px,transparent 3px 7px)}
@@ -355,7 +355,7 @@ h1,h2,h3{font-family:'Noto Serif JP',serif;font-weight:600;line-height:1.35;marg
 .rc-bar:focus-visible{outline:2px solid #6f9c8c;outline-offset:1px}
 .rc-one{position:absolute;left:0;right:0;height:0;border-top:2px dashed rgba(28,42,38,.75);pointer-events:none;z-index:2}
 .rc-x{display:grid;column-gap:8px;margin-top:4px}
-.rc-x span{font-size:12px;color:var(--sub);text-align:center;white-space:nowrap;overflow:visible}
+.rc-x span{display:flex;justify-content:center;font-size:12px;color:var(--sub);white-space:nowrap;min-width:0}
 .ut-part:first-child .rc-cols,.ut-part:first-child .rc-x{column-gap:3px}
 .wd-legend{list-style:none;margin:0 0 8px;padding:0;display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;color:var(--ink)}
 .wd-legend i{display:inline-block;width:14px;height:12px;border-radius:2px;margin-right:5px;vertical-align:-1px}
@@ -379,3 +379,5 @@ h1,h2,h3{font-family:'Noto Serif JP',serif;font-weight:600;line-height:1.35;marg
 .rc.is-count{grid-template-columns:44px minmax(0,1fr)}
 @media (max-width:600px){.rc.is-count{grid-template-columns:38px minmax(0,1fr)}.ut-switch .dir-switch button{padding:0 12px}}
 @media (max-width:600px){.wd-table{font-size:12px}}
+.rc-bar + .rc-bar i{box-shadow:-1px 0 0 rgba(255,253,248,.9)}
+.rc-bar + .rc-bar.is-picked i{box-shadow:inset 0 0 0 2px var(--ink)}
