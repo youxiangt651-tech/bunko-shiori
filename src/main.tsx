@@ -20,6 +20,8 @@ type Tag = {
   newHitRate?: number;
 };
 type UpdateCell = { n: number; top: number; exp: number };
+type WeekdayDay = UpdateCell & { date: string; complete: boolean };
+type WeekdayStats = { updatedAt: string | null; firstObserved: string | null; weeks: { weekStart: string; days: WeekdayDay[] }[] };
 type Week = {
   updateTimes?: { hours: UpdateCell[]; weekdays: UpdateCell[] };
   date: string;
@@ -135,6 +137,14 @@ function App() {
   const [selected, setSelected] = useState('');
   const [missingWeek, setMissingWeek] = useState<string | null>(null);
   const [olderLink, setOlderLink] = useState<string | null>(null);
+  const [weekday, setWeekday] = useState<WeekdayStats | null>(null);
+  const [wdPick, setWdPick] = useState<string | null>(null);
+  useEffect(() => {
+    fetch(`${import.meta.env.BASE_URL}data/weekday.json`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => setWeekday(data))
+      .catch(() => setWeekday(null));
+  }, []);
   const [utPick, setUtPick] = useState<string | null>(null);
   // 章の開け閉め：スマートフォンでは最初は全部たたむ（見出しの横に中身のひと言を出す）
   const [openSecs, setOpenSecs] = useState<Set<string>>(() => {
@@ -512,7 +522,50 @@ function App() {
                 <p className="ut-summary">いちばん高かった時間帯：<b>{best(week.updateTimes.hours, (i) => `${i}時台`)}</b><small>（100作品以上ある中で）</small></p>
                 <h3 className="ut-title">時刻別（0〜23時）</h3>
                 {bars(week.updateTimes.hours, (i) => `${i}時`, (i) => i % 3 === 0, 'ut-hours')}
-                <p className="ut-soon"><b>曜日別は準備中です。</b>週1回の集計では「最後に更新した日」しか分からず、毎日更新している作品がすべて集計直前の日曜に数えられてしまうため、正しい傾向が出ません。毎日の更新記録を貯めて、1月ごろから表示する予定です。</p>
+                <h3 className="ut-title">曜日別（毎朝の記録から）</h3>
+                {weekday && weekday.weeks.length > 0 ? (() => {
+                  const shown = weekday.weeks.slice(-6);
+                  const shade = (i: number) => {
+                    const k = shown.length === 1 ? 1 : i / (shown.length - 1);
+                    return `rgba(36,70,60,${(0.25 + 0.75 * k).toFixed(2)})`;
+                  };
+                  const all = shown.flatMap((w) => w.days).filter((d) => d.n > 0);
+                  const wmax = Math.max(1.6, ...all.map(ratio));
+                  const md = (iso: string) => `${Number(iso.slice(5, 7))}/${Number(iso.slice(8, 10))}`;
+                  const pickedDay = (() => {
+                    if (!wdPick) return null;
+                    const [wi, di] = wdPick.split('-').map(Number);
+                    const d = shown[wi]?.days[di];
+                    if (!d) return null;
+                    return `${md(d.date)}（${days[di]}）に更新：${number.format(d.n)}作品のうち翌朝に上位100位内${d.top}作（見込み${d.exp.toFixed(1)}作）・期待比${ratio(d).toFixed(2)}${d.complete ? '' : '・この日は途中までの記録'}`;
+                  })();
+                  return (
+                    <>
+                      <div className="wd-legend">{shown.map((w, i) => <span key={w.weekStart}><i style={{ background: shade(i) }} />{md(w.weekStart)}〜の週</span>)}</div>
+                      <div className="wd-chart" style={{ ['--one' as string]: `${(1 / wmax) * 100}%` }}>
+                        {days.map((name, di) => (
+                          <div className="wd-group" key={name}>
+                            <div className="wd-bars ut-bar-area">
+                              {shown.map((w, wi) => {
+                                const d = w.days[di];
+                                const v = d && d.n > 0 ? ratio(d) : 0;
+                                return (
+                                  <button type="button" key={w.weekStart} className={`wd-bar ${d && !d.complete ? 'is-partial' : ''} ${wdPick === `${wi}-${di}` ? 'is-picked' : ''}`}
+                                    disabled={!d || d.n === 0} onClick={() => setWdPick(`${wi}-${di}`)} aria-label={`${md(w.weekStart)}の週 ${name}曜`}>
+                                    <i style={{ height: `${Math.min(100, (v / wmax) * 100)}%`, background: shade(wi) }} />
+                                  </button>
+                                );
+                              })}
+                            </div>
+                            <span className="ut-label">{name}</span>
+                          </div>
+                        ))}
+                      </div>
+                      <p className="ut-picked" aria-live="polite">{pickedDay ?? '棒を押すと、その日の作品数と上位入り数が出ます。'}</p>
+                      <p className="ut-method">集計方法：各ジャンル週間ランキング上位300位の作品を毎朝記録し、前の朝から次の朝までのあいだに更新された作品を、更新した日（日本時間）ごとに数えています。棒の高さは、その日に更新した作品が翌朝の時点でジャンル別上位100位に入っていた割合を、見込み（上位300位のうち100位以内に入る割合）と比べた期待比です。斜線の棒は、記録の途中から／途中までしかない日です。{weekday.firstObserved ? `記録は${md(weekday.firstObserved.slice(0, 10))}から。` : ''}</p>
+                    </>
+                  );
+                })() : <p className="ut-soon">曜日別の記録を準備しています。</p>}
                 <p className="ut-picked" aria-live="polite">{picked ?? '棒を押すと、その時間帯の作品数と上位入り数が出ます。'}</p>
                 <p className="ut-note">※その時間に更新すれば上位に入れる、という意味ではありません。上位の作品がいつ更新しているか、という「見方のひとつ」としてどうぞ。作品が少ない時間帯は数字が大きく振れます。</p>
               </div>

@@ -349,4 +349,17 @@ h1,h2,h3{font-family:'Noto Serif JP',serif;font-weight:600;line-height:1.35;marg
 }
 .ut-soon{margin:14px 0 0;font-size:14px;background:#f4efe4;border:1px dashed var(--line-strong);border-radius:8px;padding:10px 12px;color:var(--sub)}
 .ut-soon b{color:var(--ink)}
+/* 曜日別（週ごとに色分け） */
+.wd-legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;color:var(--sub);margin-bottom:6px}
+.wd-legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+.wd-chart{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:10px}
+.wd-group{display:flex;flex-direction:column;min-width:0}
+.wd-bars{height:130px;gap:2px;align-items:flex-end}
+.wd-bar{all:unset;box-sizing:border-box;flex:1 1 0;height:100%;display:flex;align-items:flex-end;cursor:pointer;min-width:0}
+.wd-bar:disabled{cursor:default}
+.wd-bar i{display:block;width:100%;border-radius:3px 3px 0 0;min-height:0}
+.wd-bar.is-partial i{background-image:repeating-linear-gradient(45deg,rgba(255,255,255,.55) 0 3px,transparent 3px 6px)!important}
+.wd-bar.is-picked i{outline:2px solid var(--ink);outline-offset:-2px}
+.wd-bar:focus-visible{outline:2px solid #6f9c8c}
+.ut-method{margin:10px 0 0;font-size:13px;color:var(--sub)}
 
