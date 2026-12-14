@@ -136,19 +136,25 @@ const changeClass = (value: number | null) => (value === null ? 'change-none' : 
 // ---- 期待比の棒グラフ（縦軸つき・1.0の線は全幅で棒の上に描く） ----
 type RcBar = { key: string; value: number | null; color: string; partial?: boolean; detail: string };
 type RcGroup = { label: string; showLabel: boolean; bars: RcBar[] };
-function RatioChart({ groups, height, picked, onPick, label }: { groups: RcGroup[]; height: number; picked: string | null; onPick: (key: string) => void; label: string }) {
+function RatioChart({ groups, height, picked, onPick, label, refLine = 1 }: { groups: RcGroup[]; height: number; picked: string | null; onPick: (key: string) => void; label: string; refLine?: number | null }) {
   const values = groups.flatMap((g) => g.bars.map((b) => b.value ?? 0));
-  const peak = Math.max(1, ...values);
-  const step = peak <= 1.6 ? 0.25 : 0.5;
-  const top = Math.max(1.25, Math.ceil((peak * 1.08) / step) * step);
+  const isRatio = refLine !== null;
+  const peak = Math.max(isRatio ? 1 : 1, ...values);
+  // 目盛り：期待比は0.25か0.5刻み、件数は1・2・5×10のべき乗の刻みで4〜5本
+  const step = isRatio ? (peak <= 1.6 ? 0.25 : 0.5) : (() => {
+    const raw = (peak * 1.08) / 5;
+    const p10 = 10 ** Math.floor(Math.log10(raw));
+    return [1, 2, 2.5, 5, 10].map((m) => m * p10).find((m) => m >= raw) ?? 10 * p10;
+  })();
+  const top = isRatio ? Math.max(1.25, Math.ceil((peak * 1.08) / step) * step) : Math.ceil((peak * 1.08) / step) * step;
   const ticks: number[] = [];
   for (let t = 0; t <= top + 1e-9; t += step) ticks.push(Number(t.toFixed(2)));
   const pos = (v: number) => `${(v / top) * 100}%`;
-  const fmt = (t: number) => (step < 0.5 ? t.toFixed(2).replace(/0$/, '') : t.toFixed(1)).replace(/\.0+$/, '');
+  const fmt = (t: number) => (isRatio ? (step < 0.5 ? t.toFixed(2).replace(/0$/, '') : t.toFixed(1)).replace(/\.0+$/, '') : number.format(t));
   return (
-    <div className="rc" style={{ ['--h' as string]: `${height}px` }} role="group" aria-label={label}>
+    <div className={`rc ${isRatio ? '' : 'is-count'}`} style={{ ['--h' as string]: `${height}px` }} role="group" aria-label={label}>
       <div className="rc-y" aria-hidden="true">
-        {ticks.map((t) => <span key={t} className={t === 1 ? 'is-one' : ''} style={{ bottom: pos(t) }}>{fmt(t)}</span>)}
+        {ticks.map((t) => <span key={t} className={isRatio && t === 1 ? 'is-one' : ''} style={{ bottom: pos(t) }}>{fmt(t)}</span>)}
       </div>
       <div className="rc-plot">
         {ticks.map((t) => <div key={t} className={`rc-grid ${t === 0 ? 'is-base' : ''}`} style={{ bottom: pos(t) }} />)}
@@ -164,7 +170,7 @@ function RatioChart({ groups, height, picked, onPick, label }: { groups: RcGroup
             </div>
           ))}
         </div>
-        <div className="rc-one" style={{ bottom: pos(1) }} />
+        {isRatio && <div className="rc-one" style={{ bottom: pos(refLine ?? 1) }} />}
       </div>
       <div />
       <div className="rc-x" aria-hidden="true" style={{ gridTemplateColumns: `repeat(${groups.length}, minmax(0, 1fr))` }}>
@@ -181,6 +187,7 @@ function App() {
   const [olderLink, setOlderLink] = useState<string | null>(null);
   const [weekday, setWeekday] = useState<WeekdayStats | null>(null);
   const [wdPick, setWdPick] = useState<string | null>(null);
+  const [utMetric, setUtMetric] = useState<'ratio' | 'n' | 'top'>('ratio');
   useEffect(() => {
     fetch(`${import.meta.env.BASE_URL}data/weekday.json`)
       .then((res) => (res.ok ? res.json() : null))
@@ -527,17 +534,21 @@ function App() {
         <section className={secClass('update')} aria-labelledby="update-title">
           <div className="block-head">
             <div className="head-row">{secTitle('update', 'update-title', '更新した時間帯と上位入り', week.updateTimes ? bestHour : '来週の更新から')}</div>
-            <p>ランクイン作品が「いつ更新したか」と「上位に入ったか」を、時刻別と曜日別の2つのグラフで見ます。どちらも縦軸は<b>期待比</b>で、ジャンルの入りやすさから見込まれる上位入りを1.0としたときの倍率です。<b>1.0の線より上</b>なら、その時刻・曜日に更新した作品が見込みより上位に入っています。</p>
+            <p>ランクイン作品が「いつ更新したか」と「上位に入ったか」を、時刻別と曜日別の2つのグラフで見ます。縦軸は3つから選べます。<b>期待比</b>は、ジャンルの入りやすさから見込まれる上位入りを1.0としたときの倍率で、<b>1.0の線より上</b>なら、その時刻・曜日に更新した作品が見込みより上位に入っています。<b>作品数</b>はその時刻・曜日に更新した作品の数、<b>上位100入り</b>はそのうちジャンル別上位100位に入った作品の数です。</p>
           </div>
           {(week.updateTimes || weekday) ? (() => {
             const ratio = (c: UpdateCell) => (c.exp > 0 ? c.top / c.exp : 0);
+            const METRIC_LABEL = { ratio: '期待比', n: '更新した作品数', top: '上位100入りした作品数' } as const;
+            const valueOf = (c: UpdateCell) => (utMetric === 'ratio' ? ratio(c) : utMetric === 'n' ? c.n : c.top);
+            const showValue = (c: UpdateCell) => (utMetric === 'ratio' ? ratio(c).toFixed(2) : number.format(valueOf(c)));
+            const isRatio = utMetric === 'ratio';
             const days = ['月', '火', '水', '木', '金', '土', '日'];
             const md = (iso: string) => `${Number(iso.slice(5, 7))}/${Number(iso.slice(8, 10))}`;
             const WEEK_COLORS = ['#d6604d', '#2f7d5b', '#4a90c2', '#a39d92'];   // 今週・先週・2週前・3週前
             const WEEK_NAMES = ['今週', '先週', '2週前', '3週前'];
             const hourGroups: RcGroup[] = (week.updateTimes?.hours ?? []).map((c, i) => ({
               label: `${i}時`, showLabel: i % 3 === 0,
-              bars: [{ key: `h-${i}`, value: c.n > 0 ? ratio(c) : null, color: WEEK_COLORS[0], detail: `${i}時台に更新：${number.format(c.n)}作品のうちジャンル別上位100位内${c.top}作（見込み${c.exp.toFixed(1)}作）・期待比${ratio(c).toFixed(2)}` }],
+              bars: [{ key: `h-${i}`, value: c.n > 0 ? valueOf(c) : null, color: WEEK_COLORS[0], detail: `${i}時台に更新：${number.format(c.n)}作品のうちジャンル別上位100位内${c.top}作（見込み${c.exp.toFixed(1)}作）・期待比${ratio(c).toFixed(2)}` }],
             }));
             const recent = (weekday?.weeks ?? []).slice(-4);              // 古い順
             const newestFirst = [...recent].reverse();
@@ -549,48 +560,63 @@ function App() {
                 const d = w.days[di];
                 const has = d && d.n > 0;
                 return {
-                  key: `d-${w.weekStart}-${di}`, value: has ? ratio(d) : null, color: colorOf(w), partial: has && !d.complete,
+                  key: `d-${w.weekStart}-${di}`, value: has ? valueOf(d) : null, color: colorOf(w), partial: has && !d.complete,
                   detail: has ? `${md(d.date)}（${name}）に更新：${number.format(d.n)}作品のうち翌朝にジャンル別上位100位内${d.top}作（見込み${d.exp.toFixed(1)}作）・期待比${ratio(d).toFixed(2)}${d.complete ? '' : '（この日は途中までの記録）'}` : `${md(d?.date ?? w.weekStart)}（${name}）：記録なし`,
                 };
               }),
             }));
             const detailOf = (groups: RcGroup[], key: string | null) => groups.flatMap((g) => g.bars).find((b) => b.key === key)?.detail ?? null;
             const best = (() => {
-              const list = (week.updateTimes?.hours ?? []).map((c, i) => ({ c, i })).filter(({ c }) => c.n >= 100).sort((x, y) => ratio(y.c) - ratio(x.c))[0];
-              return list ? `${list.i}時台（期待比${ratio(list.c).toFixed(2)}）` : null;
+              const list = (week.updateTimes?.hours ?? []).map((c, i) => ({ c, i })).filter(({ c }) => !isRatio || c.n >= 100).sort((x, y) => valueOf(y.c) - valueOf(x.c))[0];
+              return list ? `${list.i}時台（${isRatio ? `期待比${showValue(list.c)}` : `${showValue(list.c)}作品`}）` : null;
             })();
+            const keyRow = (withPartial: boolean) => (
+              <ul className="rc-key">
+                <li className="rc-key-axis">縦軸＝{METRIC_LABEL[utMetric]}</li>
+                {isRatio && <li className="rc-key-one"><i />1.0＝見込みどおり</li>}
+                {withPartial && <li className="rc-key-partial"><i />斜線＝途中までの記録{isRatio ? '' : '（作品数は少なめに出ます）'}</li>}
+              </ul>
+            );
             return (
               <div className="ut">
+                <div className="ut-switch" role="group" aria-label="グラフの縦軸">
+                  <span>縦軸</span>
+                  <div className="dir-switch">
+                    {(['ratio', 'n', 'top'] as const).map((m) => (
+                      <button type="button" key={m} className={utMetric === m ? 'is-active' : ''} aria-pressed={utMetric === m} onClick={() => setUtMetric(m)}>{m === 'ratio' ? '期待比' : m === 'n' ? '作品数' : '上位100入り'}</button>
+                    ))}
+                  </div>
+                </div>
                 <div className="ut-part">
-                  <h3 className="ut-title">時刻別<span>今週の集計／この1週間に更新された全ランクイン作品を、最後に更新した時刻（日本時間）で分けたもの</span></h3>
+                  <h3 className="ut-title">時刻別<span>今週の集計／この1週間に更新された全ランクイン作品を、最後に更新した時刻（日本時間）で分けて、{isRatio ? 'ジャンル別上位100位への入りやすさ（期待比）' : utMetric === 'n' ? '作品の数' : 'そのうちジャンル別上位100位に入った作品の数'}を見たもの</span></h3>
                   {week.updateTimes ? (
                     <>
-                      {best && <p className="ut-summary">いちばん高かったのは <b>{best}</b><small>（100作品以上ある時間帯の中で）</small></p>}
-                      <ul className="rc-key"><li className="rc-key-axis">縦軸＝期待比</li><li className="rc-key-one"><i />1.0＝見込みどおり</li></ul>
-                      <RatioChart groups={hourGroups} height={170} picked={utPick} onPick={setUtPick} label="時刻別の期待比" />
+                      {best && <p className="ut-summary">いちばん{isRatio ? '高かった' : '多かった'}のは <b>{best}</b>{isRatio && <small>（100作品以上ある時間帯の中で）</small>}</p>}
+                      {keyRow(false)}
+                      <RatioChart groups={hourGroups} height={170} picked={utPick} onPick={setUtPick} label={`時刻別の${METRIC_LABEL[utMetric]}`} refLine={isRatio ? 1 : null} />
                       {detailOf(hourGroups, utPick) && <p className="ut-picked" aria-live="polite">{detailOf(hourGroups, utPick)}</p>}
                     </>
                   ) : <p className="ut-soon">この週は時刻別の集計がありません。</p>}
                 </div>
                 <div className="ut-part">
-                  <h3 className="ut-title">曜日別<span>毎朝の記録から／その日に更新した作品のうち、翌朝にジャンル別上位100位に入っていた割合（各ジャンル上位300位の作品が対象）</span></h3>
+                  <h3 className="ut-title">曜日別<span>毎朝の記録から／各ジャンル上位300位の作品のうち、{isRatio ? 'その日に更新した作品が翌朝にジャンル別上位100位に入っていた割合（期待比）' : utMetric === 'n' ? 'その日に更新した作品の数' : 'その日に更新して、翌朝にジャンル別上位100位に入っていた作品の数'}</span></h3>
                   {recent.length > 0 ? (
                     <>
                       <ul className="wd-legend">
                         {newestFirst.map((w) => <li key={w.weekStart}><i style={{ backgroundColor: colorOf(w) }} />{nameOf(w)}</li>)}
                       </ul>
-                      <ul className="rc-key"><li className="rc-key-axis">縦軸＝期待比</li><li className="rc-key-one"><i />1.0＝見込みどおり</li><li className="rc-key-partial"><i />斜線＝途中までの記録</li></ul>
-                      <RatioChart groups={dayGroups} height={160} picked={wdPick} onPick={setWdPick} label="曜日別の期待比" />
+                      {keyRow(true)}
+                      <RatioChart groups={dayGroups} height={160} picked={wdPick} onPick={setWdPick} label={`曜日別の${METRIC_LABEL[utMetric]}`} refLine={isRatio ? 1 : null} />
                       {detailOf(dayGroups, wdPick) && <p className="ut-picked" aria-live="polite">{detailOf(dayGroups, wdPick)}</p>}
                       <div className="wd-table-wrap">
                         <table className="wd-table">
-                          <caption>曜日別の期待比（*は途中までの記録）</caption>
+                          <caption>曜日別の{METRIC_LABEL[utMetric]}（*は途中までの記録）</caption>
                           <thead><tr><th scope="col">週</th>{days.map((name) => <th scope="col" key={name}>{name}</th>)}</tr></thead>
                           <tbody>
                             {newestFirst.map((w) => (
                               <tr key={w.weekStart}>
                                 <th scope="row"><i style={{ background: colorOf(w) }} />{WEEK_NAMES[newestFirst.indexOf(w)]}</th>
-                                {w.days.map((d, di) => <td key={di} className={d.n > 0 && !d.complete ? 'is-partial' : ''}>{d.n > 0 ? ratio(d).toFixed(2) : '—'}</td>)}
+                                {w.days.map((d, di) => <td key={di} className={d.n > 0 && !d.complete ? 'is-partial' : ''}>{d.n > 0 ? showValue(d) : '—'}</td>)}
                               </tr>
                             ))}
                           </tbody>
