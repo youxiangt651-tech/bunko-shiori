@@ -362,4 +362,15 @@ h1,h2,h3{font-family:'Noto Serif JP',serif;font-weight:600;line-height:1.35;marg
 .wd-bar.is-picked i{outline:2px solid var(--ink);outline-offset:-2px}
 .wd-bar:focus-visible{outline:2px solid #6f9c8c}
 .ut-method{margin:10px 0 0;font-size:13px;color:var(--sub)}
+.wd-table-wrap{margin-top:10px;overflow-x:auto}
+.wd-table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
+.wd-table th,.wd-table td{padding:5px 4px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}
+.wd-table thead th{color:var(--sub);font-weight:600;text-align:center}
+.wd-table tbody th{text-align:left;font-weight:500;color:var(--sub)}
+.wd-table tbody th i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:-1px}
+.wd-table td{text-align:center}
+.wd-table td.is-partial::after{content:'*';color:var(--sub)}
+.wd-table-note{margin:4px 0 0;font-size:12px;color:var(--sub)}
 
+.wd-table{table-layout:fixed}
+.wd-table thead th:first-child,.wd-table tbody th{width:5.6em}

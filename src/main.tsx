@@ -522,6 +522,7 @@ function App() {
                 <p className="ut-summary">いちばん高かった時間帯：<b>{best(week.updateTimes.hours, (i) => `${i}時台`)}</b><small>（100作品以上ある中で）</small></p>
                 <h3 className="ut-title">時刻別（0〜23時）</h3>
                 {bars(week.updateTimes.hours, (i) => `${i}時`, (i) => i % 3 === 0, 'ut-hours')}
+                <p className="ut-picked" aria-live="polite">{picked ?? '棒を押すと、その時間帯の作品数と上位入り数が出ます。'}</p>
                 <h3 className="ut-title">曜日別（毎朝の記録から）</h3>
                 {weekday && weekday.weeks.length > 0 ? (() => {
                   const shown = weekday.weeks.slice(-6);
@@ -530,7 +531,7 @@ function App() {
                     return `rgba(36,70,60,${(0.25 + 0.75 * k).toFixed(2)})`;
                   };
                   const all = shown.flatMap((w) => w.days).filter((d) => d.n > 0);
-                  const wmax = Math.max(1.6, ...all.map(ratio));
+                  const wmax = Math.max(1.2, ...all.map(ratio)) * 1.15;
                   const md = (iso: string) => `${Number(iso.slice(5, 7))}/${Number(iso.slice(8, 10))}`;
                   const pickedDay = (() => {
                     if (!wdPick) return null;
@@ -562,11 +563,27 @@ function App() {
                         ))}
                       </div>
                       <p className="ut-picked" aria-live="polite">{pickedDay ?? '棒を押すと、その日の作品数と上位入り数が出ます。'}</p>
+                      <div className="wd-table-wrap">
+                        <table className="wd-table">
+                          <thead><tr><th>期待比</th>{days.map((name) => <th key={name}>{name}</th>)}</tr></thead>
+                          <tbody>
+                            {shown.map((w, wi) => (
+                              <tr key={w.weekStart}>
+                                <th><i style={{ background: shade(wi) }} />{md(w.weekStart)}〜</th>
+                                {w.days.map((d, di) => {
+                                  const v = d.n > 0 ? ratio(d) : null;
+                                  return <td key={di} className={d.n > 0 && !d.complete ? 'is-partial' : ''}>{v === null ? '' : v.toFixed(2)}</td>;
+                                })}
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                        <p className="wd-table-note">数字に「*」が付いた日は途中までの記録です。</p>
+                      </div>
                       <p className="ut-method">集計方法：各ジャンル週間ランキング上位300位の作品を毎朝記録し、前の朝から次の朝までのあいだに更新された作品を、更新した日（日本時間）ごとに数えています。棒の高さは、その日に更新した作品が翌朝の時点でジャンル別上位100位に入っていた割合を、見込み（上位300位のうち100位以内に入る割合）と比べた期待比です。斜線の棒は、記録の途中から／途中までしかない日です。{weekday.firstObserved ? `記録は${md(weekday.firstObserved.slice(0, 10))}から。` : ''}</p>
                     </>
                   );
                 })() : <p className="ut-soon">曜日別の記録を準備しています。</p>}
-                <p className="ut-picked" aria-live="polite">{picked ?? '棒を押すと、その時間帯の作品数と上位入り数が出ます。'}</p>
                 <p className="ut-note">※その時間に更新すれば上位に入れる、という意味ではありません。上位の作品がいつ更新しているか、という「見方のひとつ」としてどうぞ。作品が少ない時間帯は数字が大きく振れます。</p>
               </div>
             );
