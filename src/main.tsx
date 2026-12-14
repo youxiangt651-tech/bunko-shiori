@@ -132,6 +132,48 @@ const perThousand = (value: number) => value.toFixed(1);
 const signed = (value: number) => `${value > 0 ? '+' : value < 0 ? '−' : '±'}${Math.abs(value).toFixed(1)}`;
 const changeClass = (value: number | null) => (value === null ? 'change-none' : value > 0 ? 'change-up' : value < 0 ? 'change-down' : 'change-flat');
 
+
+// ---- 期待比の棒グラフ（縦軸つき・1.0の線は全幅で棒の上に描く） ----
+type RcBar = { key: string; value: number | null; color: string; partial?: boolean; detail: string };
+type RcGroup = { label: string; showLabel: boolean; bars: RcBar[] };
+function RatioChart({ groups, height, picked, onPick, label }: { groups: RcGroup[]; height: number; picked: string | null; onPick: (key: string) => void; label: string }) {
+  const values = groups.flatMap((g) => g.bars.map((b) => b.value ?? 0));
+  const peak = Math.max(1, ...values);
+  const step = peak <= 1.6 ? 0.25 : 0.5;
+  const top = Math.max(1.25, Math.ceil((peak * 1.08) / step) * step);
+  const ticks: number[] = [];
+  for (let t = 0; t <= top + 1e-9; t += step) ticks.push(Number(t.toFixed(2)));
+  const pos = (v: number) => `${(v / top) * 100}%`;
+  const fmt = (t: number) => (step < 0.5 ? t.toFixed(2).replace(/0$/, '') : t.toFixed(1)).replace(/\.0+$/, '');
+  return (
+    <div className="rc" style={{ ['--h' as string]: `${height}px` }} role="group" aria-label={label}>
+      <div className="rc-y" aria-hidden="true">
+        {ticks.map((t) => <span key={t} className={t === 1 ? 'is-one' : ''} style={{ bottom: pos(t) }}>{fmt(t)}</span>)}
+      </div>
+      <div className="rc-plot">
+        {ticks.map((t) => <div key={t} className={`rc-grid ${t === 0 ? 'is-base' : ''}`} style={{ bottom: pos(t) }} />)}
+        <div className="rc-cols" style={{ gridTemplateColumns: `repeat(${groups.length}, minmax(0, 1fr))` }}>
+          {groups.map((g) => (
+            <div className="rc-group" key={g.label}>
+              {g.bars.map((b) => (
+                <button type="button" key={b.key} className={`rc-bar ${b.partial ? 'is-partial' : ''} ${picked === b.key ? 'is-picked' : ''}`}
+                  disabled={b.value === null} onClick={() => onPick(b.key)} aria-label={b.detail}>
+                  {b.value !== null && <i style={{ height: pos(Math.min(b.value, top)), backgroundColor: b.color }} />}
+                </button>
+              ))}
+            </div>
+          ))}
+        </div>
+        <div className="rc-one" style={{ bottom: pos(1) }} />
+      </div>
+      <div />
+      <div className="rc-x" aria-hidden="true" style={{ gridTemplateColumns: `repeat(${groups.length}, minmax(0, 1fr))` }}>
+        {groups.map((g) => <span key={g.label}>{g.showLabel ? g.label : ''}</span>)}
+      </div>
+    </div>
+  );
+}
+
 function App() {
   const [weeks, setWeeks] = useState<Week[]>([]);
   const [selected, setSelected] = useState('');
@@ -485,106 +527,79 @@ function App() {
         <section className={secClass('update')} aria-labelledby="update-title">
           <div className="block-head">
             <div className="head-row">{secTitle('update', 'update-title', '更新した時間帯と上位入り', week.updateTimes ? bestHour : '来週の更新から')}</div>
-            <p>この1週間に更新されたランクイン作品を、最後に話を公開した曜日・時刻（日本時間）で分けました。棒の高さは「上位入りの期待比」で、1.0（点線）より高いほど、その時間帯に更新した作品が見込みより上位に入っています</p>
+            <p>ランクイン作品が「いつ更新したか」と「上位に入ったか」を、時刻別と曜日別の2つのグラフで見ます。どちらも縦軸は<b>期待比</b>で、ジャンルの入りやすさから見込まれる上位入りを1.0としたときの倍率です。<b>1.0の線より上</b>なら、その時刻・曜日に更新した作品が見込みより上位に入っています。</p>
           </div>
-          {week.updateTimes ? (() => {
+          {(week.updateTimes || weekday) ? (() => {
             const ratio = (c: UpdateCell) => (c.exp > 0 ? c.top / c.exp : 0);
-            const cells = [...week.updateTimes.hours, ...week.updateTimes.weekdays];
-            const max = Math.max(2, ...cells.map(ratio));
-            const bars = (list: UpdateCell[], label: (i: number) => string, showLabel: (i: number) => boolean, cls: string) => (
-              <div className={`ut-chart ${cls}`} style={{ ['--one' as string]: `${(1 / max) * 100}%` }}>
-                {list.map((c, i) => {
-                  const v = ratio(c);
-                  return (
-                    <button type="button" className={`ut-col ${utPick === `${cls}-${i}` ? 'is-picked' : ''}`} key={i} onClick={() => setUtPick(`${cls}-${i}`)} aria-label={`${label(i)}の詳細`} title={`${label(i)}：${number.format(c.n)}作品・上位100入り${c.top}作（見込み${c.exp.toFixed(1)}）・期待比${v.toFixed(2)}`}>
-                      <div className="ut-bar-area"><i className={v >= 1 ? 'ut-up' : 'ut-down'} style={{ height: `${Math.min(100, (v / max) * 100)}%` }} /></div>
-                      <span className="ut-label">{showLabel(i) ? label(i) : ''}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            );
             const days = ['月', '火', '水', '木', '金', '土', '日'];
-            const picked = (() => {
-              if (!utPick || !week.updateTimes) return null;
-              const [kind, idx] = [utPick.split('-').slice(0, -1).join('-'), Number(utPick.split('-').pop())];
-              const c = (kind === 'ut-hours' ? week.updateTimes.hours : week.updateTimes.weekdays)[idx];
-              if (!c) return null;
-              const name = kind === 'ut-hours' ? `${idx}時台` : `${days[idx]}曜`;
-              return `${name}：${number.format(c.n)}作品のうち上位100入り${c.top}作（見込み${c.exp.toFixed(1)}作）・期待比${ratio(c).toFixed(2)}`;
+            const md = (iso: string) => `${Number(iso.slice(5, 7))}/${Number(iso.slice(8, 10))}`;
+            const WEEK_COLORS = ['#d6604d', '#2f7d5b', '#4a90c2', '#a39d92'];   // 今週・先週・2週前・3週前
+            const WEEK_NAMES = ['今週', '先週', '2週前', '3週前'];
+            const hourGroups: RcGroup[] = (week.updateTimes?.hours ?? []).map((c, i) => ({
+              label: `${i}時`, showLabel: i % 3 === 0,
+              bars: [{ key: `h-${i}`, value: c.n > 0 ? ratio(c) : null, color: WEEK_COLORS[0], detail: `${i}時台に更新：${number.format(c.n)}作品のうちジャンル別上位100位内${c.top}作（見込み${c.exp.toFixed(1)}作）・期待比${ratio(c).toFixed(2)}` }],
+            }));
+            const recent = (weekday?.weeks ?? []).slice(-4);              // 古い順
+            const newestFirst = [...recent].reverse();
+            const colorOf = (w: { weekStart: string }) => WEEK_COLORS[newestFirst.findIndex((x) => x.weekStart === w.weekStart)];
+            const nameOf = (w: { weekStart: string }) => `${WEEK_NAMES[newestFirst.findIndex((x) => x.weekStart === w.weekStart)]}（${md(w.weekStart)}〜）`;
+            const dayGroups: RcGroup[] = days.map((name, di) => ({
+              label: name, showLabel: true,
+              bars: newestFirst.map((w) => {
+                const d = w.days[di];
+                const has = d && d.n > 0;
+                return {
+                  key: `d-${w.weekStart}-${di}`, value: has ? ratio(d) : null, color: colorOf(w), partial: has && !d.complete,
+                  detail: has ? `${md(d.date)}（${name}）に更新：${number.format(d.n)}作品のうち翌朝にジャンル別上位100位内${d.top}作（見込み${d.exp.toFixed(1)}作）・期待比${ratio(d).toFixed(2)}${d.complete ? '' : '（この日は途中までの記録）'}` : `${md(d?.date ?? w.weekStart)}（${name}）：記録なし`,
+                };
+              }),
+            }));
+            const detailOf = (groups: RcGroup[], key: string | null) => groups.flatMap((g) => g.bars).find((b) => b.key === key)?.detail ?? null;
+            const best = (() => {
+              const list = (week.updateTimes?.hours ?? []).map((c, i) => ({ c, i })).filter(({ c }) => c.n >= 100).sort((x, y) => ratio(y.c) - ratio(x.c))[0];
+              return list ? `${list.i}時台（期待比${ratio(list.c).toFixed(2)}）` : null;
             })();
-            const best = (list: UpdateCell[], label: (i: number) => string) => {
-              const ok = list.map((c, i) => ({ c, i })).filter(({ c }) => c.n >= 100).sort((a, b) => ratio(b.c) - ratio(a.c))[0];
-              return ok ? `${label(ok.i)}（期待比${ratio(ok.c).toFixed(2)}・${number.format(ok.c.n)}作品）` : '—';
-            };
             return (
               <div className="ut">
-                <p className="ut-summary">いちばん高かった時間帯：<b>{best(week.updateTimes.hours, (i) => `${i}時台`)}</b><small>（100作品以上ある中で）</small></p>
-                <h3 className="ut-title">時刻別（0〜23時）</h3>
-                {bars(week.updateTimes.hours, (i) => `${i}時`, (i) => i % 3 === 0, 'ut-hours')}
-                <p className="ut-picked" aria-live="polite">{picked ?? '棒を押すと、その時間帯の作品数と上位入り数が出ます。'}</p>
-                <h3 className="ut-title">曜日別（毎朝の記録から）</h3>
-                {weekday && weekday.weeks.length > 0 ? (() => {
-                  const shown = weekday.weeks.slice(-6);
-                  const shade = (i: number) => {
-                    const k = shown.length === 1 ? 1 : i / (shown.length - 1);
-                    return `rgba(36,70,60,${(0.25 + 0.75 * k).toFixed(2)})`;
-                  };
-                  const all = shown.flatMap((w) => w.days).filter((d) => d.n > 0);
-                  const wmax = Math.max(1.2, ...all.map(ratio)) * 1.15;
-                  const md = (iso: string) => `${Number(iso.slice(5, 7))}/${Number(iso.slice(8, 10))}`;
-                  const pickedDay = (() => {
-                    if (!wdPick) return null;
-                    const [wi, di] = wdPick.split('-').map(Number);
-                    const d = shown[wi]?.days[di];
-                    if (!d) return null;
-                    return `${md(d.date)}（${days[di]}）に更新：${number.format(d.n)}作品のうち翌朝に上位100位内${d.top}作（見込み${d.exp.toFixed(1)}作）・期待比${ratio(d).toFixed(2)}${d.complete ? '' : '・この日は途中までの記録'}`;
-                  })();
-                  return (
+                <div className="ut-part">
+                  <h3 className="ut-title">時刻別<span>今週の集計／この1週間に更新された全ランクイン作品を、最後に更新した時刻（日本時間）で分けたもの</span></h3>
+                  {week.updateTimes ? (
                     <>
-                      <div className="wd-legend">{shown.map((w, i) => <span key={w.weekStart}><i style={{ background: shade(i) }} />{md(w.weekStart)}〜の週</span>)}</div>
-                      <div className="wd-chart" style={{ ['--one' as string]: `${(1 / wmax) * 100}%` }}>
-                        {days.map((name, di) => (
-                          <div className="wd-group" key={name}>
-                            <div className="wd-bars ut-bar-area">
-                              {shown.map((w, wi) => {
-                                const d = w.days[di];
-                                const v = d && d.n > 0 ? ratio(d) : 0;
-                                return (
-                                  <button type="button" key={w.weekStart} className={`wd-bar ${d && !d.complete ? 'is-partial' : ''} ${wdPick === `${wi}-${di}` ? 'is-picked' : ''}`}
-                                    disabled={!d || d.n === 0} onClick={() => setWdPick(`${wi}-${di}`)} aria-label={`${md(w.weekStart)}の週 ${name}曜`}>
-                                    <i style={{ height: `${Math.min(100, (v / wmax) * 100)}%`, background: shade(wi) }} />
-                                  </button>
-                                );
-                              })}
-                            </div>
-                            <span className="ut-label">{name}</span>
-                          </div>
-                        ))}
-                      </div>
-                      <p className="ut-picked" aria-live="polite">{pickedDay ?? '棒を押すと、その日の作品数と上位入り数が出ます。'}</p>
+                      {best && <p className="ut-summary">いちばん高かったのは <b>{best}</b><small>（100作品以上ある時間帯の中で）</small></p>}
+                      <ul className="rc-key"><li className="rc-key-axis">縦軸＝期待比</li><li className="rc-key-one"><i />1.0＝見込みどおり</li></ul>
+                      <RatioChart groups={hourGroups} height={170} picked={utPick} onPick={setUtPick} label="時刻別の期待比" />
+                      {detailOf(hourGroups, utPick) && <p className="ut-picked" aria-live="polite">{detailOf(hourGroups, utPick)}</p>}
+                    </>
+                  ) : <p className="ut-soon">この週は時刻別の集計がありません。</p>}
+                </div>
+                <div className="ut-part">
+                  <h3 className="ut-title">曜日別<span>毎朝の記録から／その日に更新した作品のうち、翌朝にジャンル別上位100位に入っていた割合（各ジャンル上位300位の作品が対象）</span></h3>
+                  {recent.length > 0 ? (
+                    <>
+                      <ul className="wd-legend">
+                        {newestFirst.map((w) => <li key={w.weekStart}><i style={{ backgroundColor: colorOf(w) }} />{nameOf(w)}</li>)}
+                      </ul>
+                      <ul className="rc-key"><li className="rc-key-axis">縦軸＝期待比</li><li className="rc-key-one"><i />1.0＝見込みどおり</li><li className="rc-key-partial"><i />斜線＝途中までの記録</li></ul>
+                      <RatioChart groups={dayGroups} height={160} picked={wdPick} onPick={setWdPick} label="曜日別の期待比" />
+                      {detailOf(dayGroups, wdPick) && <p className="ut-picked" aria-live="polite">{detailOf(dayGroups, wdPick)}</p>}
                       <div className="wd-table-wrap">
                         <table className="wd-table">
-                          <thead><tr><th>期待比</th>{days.map((name) => <th key={name}>{name}</th>)}</tr></thead>
+                          <caption>曜日別の期待比（*は途中までの記録）</caption>
+                          <thead><tr><th scope="col">週</th>{days.map((name) => <th scope="col" key={name}>{name}</th>)}</tr></thead>
                           <tbody>
-                            {shown.map((w, wi) => (
+                            {newestFirst.map((w) => (
                               <tr key={w.weekStart}>
-                                <th><i style={{ background: shade(wi) }} />{md(w.weekStart)}〜</th>
-                                {w.days.map((d, di) => {
-                                  const v = d.n > 0 ? ratio(d) : null;
-                                  return <td key={di} className={d.n > 0 && !d.complete ? 'is-partial' : ''}>{v === null ? '' : v.toFixed(2)}</td>;
-                                })}
+                                <th scope="row"><i style={{ background: colorOf(w) }} />{WEEK_NAMES[newestFirst.indexOf(w)]}</th>
+                                {w.days.map((d, di) => <td key={di} className={d.n > 0 && !d.complete ? 'is-partial' : ''}>{d.n > 0 ? ratio(d).toFixed(2) : '—'}</td>)}
                               </tr>
                             ))}
                           </tbody>
                         </table>
-                        <p className="wd-table-note">数字に「*」が付いた日は途中までの記録です。</p>
                       </div>
-                      <p className="ut-method">集計方法：各ジャンル週間ランキング上位300位の作品を毎朝記録し、前の朝から次の朝までのあいだに更新された作品を、更新した日（日本時間）ごとに数えています。棒の高さは、その日に更新した作品が翌朝の時点でジャンル別上位100位に入っていた割合を、見込み（上位300位のうち100位以内に入る割合）と比べた期待比です。斜線の棒は、記録の途中から／途中までしかない日です。{weekday.firstObserved ? `記録は${md(weekday.firstObserved.slice(0, 10))}から。` : ''}</p>
                     </>
-                  );
-                })() : <p className="ut-soon">曜日別の記録を準備しています。</p>}
-                <p className="ut-note">※その時間に更新すれば上位に入れる、という意味ではありません。上位の作品がいつ更新しているか、という「見方のひとつ」としてどうぞ。作品が少ない時間帯は数字が大きく振れます。</p>
+                  ) : <p className="ut-soon">曜日別の記録を準備しています。</p>}
+                </div>
+                <p className="ut-note">棒を押すと、作品数と上位入り数が出ます。その時刻・曜日に更新すれば上位に入れる、という意味ではありません。上位の作品がいつ更新しているか、という「見方のひとつ」としてどうぞ。作品が少ない時刻は数字が大きく振れます。{weekday?.firstObserved ? `毎朝の記録は${md(weekday.firstObserved.slice(0, 10))}から。` : ''}</p>
               </div>
             );
           })() : <p className="empty">更新時刻の集計は、次の週の更新から表示されます。</p>}
