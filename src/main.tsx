@@ -134,6 +134,7 @@ function App() {
   const [weeks, setWeeks] = useState<Week[]>([]);
   const [selected, setSelected] = useState('');
   const [missingWeek, setMissingWeek] = useState<string | null>(null);
+  const [olderLink, setOlderLink] = useState<string | null>(null);
   const [utPick, setUtPick] = useState<string | null>(null);
   // 章の開け閉め：スマートフォンでは最初は全部たたむ（見出しの横に中身のひと言を出す）
   const [openSecs, setOpenSecs] = useState<Set<string>>(() => {
@@ -166,12 +167,13 @@ function App() {
         setWeeks(ordered);
         const fromUrl = weekFromLocation();
         const match = ordered.find((week) => week.date === fromUrl);
-        const initial = match ?? ordered[0];
-        if (initial) setSelected(initial.date);
-        // 存在しない週を指定されたら、黙って最新週にせず知らせて、URLも表示中の週に直す
-        if (fromUrl && !match && initial) {
-          setMissingWeek(fromUrl);
-          try { window.history.replaceState(null, '', `./?week=${initial.date}`); } catch { /* 表示には影響なし */ }
+        const latest = ordered[0];
+        // 開いたときは、いつも最新の週を表示する（古い週のリンクから来たときは、切り替えボタンを出す）
+        if (latest) setSelected(latest.date);
+        if (fromUrl && latest && fromUrl !== latest.date) {
+          if (match) setOlderLink(match.date);
+          else setMissingWeek(fromUrl);
+          try { window.history.replaceState(null, '', './'); } catch { /* 表示には影響なし */ }
         }
       })
       .catch(() => setWeeks([]))
@@ -238,11 +240,13 @@ function App() {
     setSelected(date);
     setVisibleCount(50);
     setMissingWeek(null);
-    try { window.history.replaceState(null, '', `./?week=${date}`); } catch { /* 表示には影響なし */ }
+    setOlderLink(null);
+    // 最新の週はURLに日付を付けない（あとで開き直したときに古い週が出ないように）
+    try { window.history.replaceState(null, '', date === weeks[0]?.date ? './' : `./?week=${date}`); } catch { /* 表示には影響なし */ }
   };
 
   useEffect(() => {
-    const onHash = () => { const date = weekFromLocation(); if (date && weeks.some((w) => w.date === date)) setSelected(date); };
+    const onHash = () => { const date = weekFromLocation(); if (date && weeks.some((w) => w.date === date)) { setSelected(date); setOlderLink(null); setMissingWeek(null); } };
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
   }, [weeks]);
@@ -384,6 +388,9 @@ function App() {
       </header>
 
       <main id="top" className="wrap">
+        {olderLink && (
+          <p className="week-notice" role="status">いちばん新しい {week.dateLabel} の集計を表示しています。<button type="button" onClick={() => selectWeek(olderLink)}>{weeks.find((w) => w.date === olderLink)?.dateLabel ?? olderLink} の集計を見る</button></p>
+        )}
         {missingWeek && (
           <p className="week-notice" role="status">{missingWeek} のデータはありません。いちばん新しい {week.dateLabel} の集計を表示しています。<button type="button" onClick={() => setMissingWeek(null)}>閉じる</button></p>
         )}
@@ -502,11 +509,10 @@ function App() {
             };
             return (
               <div className="ut">
-                <p className="ut-summary">いちばん高かった時間帯：<b>{best(week.updateTimes.hours, (i) => `${i}時台`)}</b>　曜日：<b>{best(week.updateTimes.weekdays, (i) => `${days[i]}曜`)}</b><small>（100作品以上ある中で）</small></p>
+                <p className="ut-summary">いちばん高かった時間帯：<b>{best(week.updateTimes.hours, (i) => `${i}時台`)}</b><small>（100作品以上ある中で）</small></p>
                 <h3 className="ut-title">時刻別（0〜23時）</h3>
                 {bars(week.updateTimes.hours, (i) => `${i}時`, (i) => i % 3 === 0, 'ut-hours')}
-                <h3 className="ut-title">曜日別</h3>
-                {bars(week.updateTimes.weekdays, (i) => days[i], () => true, 'ut-days')}
+                <p className="ut-soon"><b>曜日別は準備中です。</b>週1回の集計では「最後に更新した日」しか分からず、毎日更新している作品がすべて集計直前の日曜に数えられてしまうため、正しい傾向が出ません。毎日の更新記録を貯めて、1月ごろから表示する予定です。</p>
                 <p className="ut-picked" aria-live="polite">{picked ?? '棒を押すと、その時間帯の作品数と上位入り数が出ます。'}</p>
                 <p className="ut-note">※その時間に更新すれば上位に入れる、という意味ではありません。上位の作品がいつ更新しているか、という「見方のひとつ」としてどうぞ。作品が少ない時間帯は数字が大きく振れます。</p>
               </div>

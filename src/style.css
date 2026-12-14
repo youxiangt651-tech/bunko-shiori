@@ -347,4 +347,6 @@ h1,h2,h3{font-family:'Noto Serif JP',serif;font-weight:600;line-height:1.35;marg
   .sec-toggle{width:100%;justify-content:space-between}
   .sec h2{flex:1 1 100%}
 }
+.ut-soon{margin:14px 0 0;font-size:14px;background:#f4efe4;border:1px dashed var(--line-strong);border-radius:8px;padding:10px 12px;color:var(--sub)}
+.ut-soon b{color:var(--ink)}
 
